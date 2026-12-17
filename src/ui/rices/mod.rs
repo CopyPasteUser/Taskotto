@@ -4,6 +4,7 @@
 
 mod aero;
 mod applications;
+mod caption;
 mod chrome;
 mod chromeos;
 mod classic98;
@@ -16,6 +17,7 @@ mod seven;
 mod system;
 mod users;
 
+pub(super) use caption::{FrameState, own_frame, rounded, sync as sync_frame, window_title};
 pub(super) use declarative::render as declarative_processes;
 pub(super) use system::SystemPages;
 
@@ -32,6 +34,16 @@ pub(super) fn supports(theme: Theme) -> bool {
             | Theme::FrutigerAero
             | Theme::Macos
     )
+}
+
+/// The look's own caption (Windows 10, XP) above everything else.
+pub(super) fn caption(app: &mut TaskottoApp, ctx: &egui::Context) {
+    caption::caption(app, ctx);
+}
+
+/// Border and resize edges of an own window frame, above every panel.
+pub(super) fn frame_edges(app: &mut TaskottoApp, ctx: &egui::Context) {
+    caption::frame_edges(app, ctx);
 }
 
 pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {

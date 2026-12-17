@@ -452,6 +452,9 @@ pub struct TaskottoApp {
     system_pages: rices::SystemPages,
     new_task: NewTaskDialog,
     mac_info_open: bool,
+    frame: rices::FrameState,
+    /// The macOS segments fit into the toolbar this frame.
+    mac_segments_in_toolbar: bool,
     ricepack_watcher: Option<RicePackWatcher>,
     ricepack_library: RicePackLibraryUi,
 }
@@ -529,6 +532,8 @@ impl TaskottoApp {
             system_pages: rices::SystemPages::default(),
             new_task: NewTaskDialog::default(),
             mac_info_open: false,
+            frame: rices::FrameState::default(),
+            mac_segments_in_toolbar: false,
             ricepack_watcher: None,
             ricepack_library: RicePackLibraryUi {
                 source_path: startup_source,
@@ -599,7 +604,11 @@ impl TaskottoApp {
             }
         }
         apply_theme(ctx, &self.settings);
-        self.notification = Some(format!("Reloaded RicePack: {}", pack.name));
+        // A RiceBowl session rewrites its pack on every live rice switch; the
+        // window changing its whole look already says enough there.
+        if !pack.name.starts_with("RiceBowl: ") {
+            self.notification = Some(format!("Reloaded RicePack: {}", pack.name));
+        }
         watcher.applied = pack;
     }
 
@@ -2711,6 +2720,8 @@ impl TaskottoApp {
     }
 
     fn draw_contents(&mut self, ctx: &egui::Context) {
+        rices::sync_frame(self, ctx);
+        rices::caption(self, ctx);
         self.topbar(ctx);
         self.nav(ctx);
         if rices::supports(self.settings.theme) {
@@ -2766,10 +2777,31 @@ impl TaskottoApp {
         }
         self.confirmation_dialog(ctx);
         self.new_task_dialog(ctx);
+        rices::frame_edges(self, ctx);
     }
 }
 
 impl eframe::App for TaskottoApp {
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        if rices::own_frame(self.settings.theme) && rices::rounded(self.settings.theme) {
+            // Rounded corners let the desktop shine through.
+            return [0.0; 4];
+        }
+        visuals.panel_fill.to_normalized_gamma_f32()
+    }
+
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if std::mem::take(&mut self.frame.release_primary) {
+            // The compositor swallowed the release of a window move/resize.
+            raw_input.events.push(egui::Event::PointerButton {
+                pos: egui::Pos2::new(-10_000.0, -10_000.0),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::default(),
+            });
+        }
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // Some platforms report None; keep normal sampling if the window
         // manager cannot provide reliable minimized state.
@@ -3108,6 +3140,16 @@ mod history_export;
 mod layout_editor;
 mod rices;
 
+/// Whether `theme` draws its own caption, window buttons and border.
+pub fn own_window_frame(theme: Theme) -> bool {
+    rices::own_frame(theme)
+}
+
+/// The window title the original of `theme` shows.
+pub fn window_title(theme: Theme) -> &'static str {
+    rices::window_title(theme)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3216,6 +3258,8 @@ mod tests {
             system_pages: rices::SystemPages::default(),
             new_task: NewTaskDialog::default(),
             mac_info_open: false,
+            frame: rices::FrameState::default(),
+            mac_segments_in_toolbar: false,
             ricepack_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
@@ -3542,6 +3586,8 @@ mod tests {
             system_pages: rices::SystemPages::default(),
             new_task: NewTaskDialog::default(),
             mac_info_open: false,
+            frame: rices::FrameState::default(),
+            mac_segments_in_toolbar: false,
             ricepack_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
@@ -3607,6 +3653,8 @@ mod tests {
             system_pages: rices::SystemPages::default(),
             new_task: NewTaskDialog::default(),
             mac_info_open: false,
+            frame: rices::FrameState::default(),
+            mac_segments_in_toolbar: false,
             ricepack_watcher: Some(RicePackWatcher {
                 path: path.clone(),
                 applied: initial,
@@ -3660,6 +3708,28 @@ mod tests {
         app.maybe_reload_ricepack(&ctx);
         assert_eq!(app.settings.theme, Theme::Windows10);
         assert_eq!(app.page, Page::Processes);
+
+        // RiceBowl rewrites its session pack on every rice switch: no toast.
+        app.notification = None;
+        app.ricepack_watcher.as_mut().unwrap().next_check = Instant::now();
+        std::fs::write(
+            &path,
+            "format_version = 1\nname = 'RiceBowl: Meridian'\nbase_theme = 'macos'\n",
+        )
+        .unwrap();
+        app.maybe_reload_ricepack(&ctx);
+        assert_eq!(
+            app.settings.launch_ricepack_name.as_deref(),
+            Some("RiceBowl: Meridian")
+        );
+        assert!(app.notification.is_none());
+        app.ricepack_watcher.as_mut().unwrap().next_check = Instant::now();
+        std::fs::write(
+            &path,
+            "format_version = 1\nname = 'Another Look'\nbase_theme = 'macos'\n",
+        )
+        .unwrap();
+        app.maybe_reload_ricepack(&ctx);
 
         app.ricepack_library.source_path = path.display().to_string();
         app.preview_ricepack(&ctx);
@@ -3718,6 +3788,8 @@ mod tests {
             system_pages: rices::SystemPages::default(),
             new_task: NewTaskDialog::default(),
             mac_info_open: false,
+            frame: rices::FrameState::default(),
+            mac_segments_in_toolbar: false,
             ricepack_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
@@ -3792,6 +3864,8 @@ mod tests {
             system_pages: rices::SystemPages::default(),
             new_task: NewTaskDialog::default(),
             mac_info_open: false,
+            frame: rices::FrameState::default(),
+            mac_segments_in_toolbar: false,
             ricepack_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
@@ -3877,6 +3951,8 @@ mod tests {
             system_pages: rices::SystemPages::default(),
             new_task: NewTaskDialog::default(),
             mac_info_open: false,
+            frame: rices::FrameState::default(),
+            mac_segments_in_toolbar: false,
             ricepack_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
@@ -3986,6 +4062,8 @@ mod tests {
             system_pages: rices::SystemPages::default(),
             new_task: NewTaskDialog::default(),
             mac_info_open: false,
+            frame: rices::FrameState::default(),
+            mac_segments_in_toolbar: false,
             ricepack_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
@@ -4099,6 +4177,8 @@ mod tests {
             system_pages: rices::SystemPages::default(),
             new_task: NewTaskDialog::default(),
             mac_info_open: false,
+            frame: rices::FrameState::default(),
+            mac_segments_in_toolbar: false,
             ricepack_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };

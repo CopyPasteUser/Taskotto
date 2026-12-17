@@ -270,7 +270,7 @@ fn header(app: &mut TaskottoApp, ui: &mut egui::Ui, layout: &TableColumns, paint
                     .as_ref()
                     .map_or(0.0, |s| s.memory.used_fraction() * 100.0),
             };
-            let metric_fill = paint.hover(Color32::from_rgb(228, 242, 251));
+            let metric_fill = paint.hover(Color32::from_rgb(255, 249, 225));
             painter.rect_filled(cell.shrink2(egui::vec2(1.0, 1.0)), 0.0, metric_fill);
             painter.text(
                 egui::pos2(cell.center().x, cell.top() + 24.0),
@@ -530,16 +530,17 @@ fn process_row(
 }
 
 fn heat_color(intensity: f32, hovered: bool) -> Color32 {
+    // Windows 10 shades resource cells from pale yellow to amber as use grows.
     let t = intensity.max(0.08).clamp(0.0, 1.0);
     let base = if hovered {
-        (216.0, 237.0, 251.0)
+        (250.0, 236.0, 178.0)
     } else {
-        (229.0, 243.0, 251.0)
+        (255.0, 244.0, 196.0)
     };
     Color32::from_rgb(
-        (base.0 - t * 54.0) as u8,
-        (base.1 - t * 40.0) as u8,
-        (base.2 - t * 18.0) as u8,
+        (base.0 - t * 8.0) as u8,
+        (base.1 - t * 52.0) as u8,
+        (base.2 - t * 110.0) as u8,
     )
 }
 

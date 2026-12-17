@@ -29,6 +29,10 @@ pub(super) fn menu_bar(app: &mut TaskottoApp, ctx: &egui::Context) {
             }
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = if xp { 5.0 } else { 10.0 };
+                // Windows draws menu bar items flat until hovered.
+                let widgets = &mut ui.visuals_mut().widgets;
+                widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                widgets.inactive.bg_stroke = egui::Stroke::NONE;
                 ui.menu_button("File", |ui| {
                     if ui.button("New Task (Run…)").clicked() {
                         app.new_task.open = true;
@@ -396,7 +400,21 @@ pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                     ui.separator();
                     ui.label(format!("CPU Usage: {cpu:.0}%"));
                     ui.separator();
-                    ui.label(format!("Memory Usage: {memory:.0}%"));
+                    // XP reports committed memory (RAM plus swap in use) against the limit.
+                    match app.snapshot.as_ref().map(|s| &s.memory) {
+                        Some(m) => {
+                            let used = m.used() + m.swap_total.saturating_sub(m.swap_free);
+                            let limit = m.total + m.swap_total;
+                            ui.label(format!(
+                                "Commit Charge: {}K / {}K",
+                                used / 1024,
+                                limit / 1024
+                            ));
+                        }
+                        None => {
+                            ui.label(format!("Memory Usage: {memory:.0}%"));
+                        }
+                    }
                 } else {
                     ui.label(
                         RichText::new(format!(

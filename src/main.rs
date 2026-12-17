@@ -295,9 +295,12 @@ fn run() -> Result<(), String> {
     let classic98 = settings.theme == Theme::Windows98;
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            // Request native decorations for every theme. RiceBowl/labwc (or
-            // the active window manager) owns the frame and window buttons.
-            .with_decorations(true)
+            // Windows 10, XP Luna and macOS draw their own caption and
+            // window buttons like their originals; every other look keeps the
+            // compositor's frame. Transparency lets rounded corners show.
+            .with_decorations(!taskotto::ui::own_window_frame(settings.theme))
+            .with_transparent(true)
+            .with_title(taskotto::ui::window_title(settings.theme))
             .with_inner_size(if classic98 {
                 [650.0, 450.0]
             } else {

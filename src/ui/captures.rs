@@ -425,6 +425,8 @@ fn generate_headless_ui_screenshots() {
             system_pages: rices::SystemPages::default(),
             new_task: NewTaskDialog::default(),
             mac_info_open: file.contains("macos-info"),
+            frame: rices::FrameState::default(),
+            mac_segments_in_toolbar: false,
             ricepack_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
