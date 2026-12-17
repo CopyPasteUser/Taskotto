@@ -96,6 +96,7 @@ fn grouped_rows(app: &TaskottoApp, rows: Vec<ProcessRow>) -> Vec<Entry> {
 pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let xp = is_xp(app);
     let paint = ComponentPaint::from_settings(&app.settings);
+    let ten = paint.ten();
     // Windows 10's Processes tab and XP's report view begin directly with
     // the column headers. The large heading belongs to Performance, not here.
     // Both historical task managers show their table immediately. Keep the
@@ -125,19 +126,13 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let rows = app.processes();
     if rows.is_empty() {
         egui::Frame::new()
-            .fill(paint.table(Color32::WHITE))
-            .stroke(Stroke::new(
-                1.0_f32,
-                paint.border(Color32::from_rgb(173, 173, 173)),
-            ))
+            .fill(paint.table(ten.table))
+            .stroke(Stroke::new(1.0_f32, paint.border(ten.border_strong)))
             .show(ui, |ui| {
                 ui.set_min_height((ui.available_height() - 12.0).max(100.0));
                 ui.add_space(32.0);
                 ui.vertical_centered(|ui| {
-                    ui.colored_label(
-                        paint.on_table(Color32::from_rgb(37, 37, 37)),
-                        "No matching processes",
-                    );
+                    ui.colored_label(paint.on_table(ten.ink), "No matching processes");
                     if ui.button("Clear filter").clicked() {
                         app.query.clear();
                     }
@@ -148,13 +143,13 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let footer_height = if xp { 32.0 } else { 0.0 };
     let table_height = (ui.available_height() - footer_height - 6.0).max(100.0);
     egui::Frame::new()
-        .fill(paint.table(Color32::WHITE))
+        .fill(paint.table(ten.table))
         .stroke(Stroke::new(
             1.0_f32,
             paint.border(if xp {
                 Color32::from_rgb(128, 128, 128)
             } else {
-                Color32::from_rgb(218, 218, 218)
+                ten.border
             }),
         ))
         .show(ui, |ui| {
@@ -197,13 +192,13 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 
 fn header(app: &mut TaskottoApp, ui: &mut egui::Ui, layout: &TableColumns, paint: ComponentPaint) {
     let xp = is_xp(app);
+    let ten = paint.ten();
     let details = app.page == Page::Details;
     let (rect, _) = ui.allocate_exact_size(
         egui::vec2(layout.width, if xp || details { 23.0 } else { 65.0 }),
         Sense::hover(),
     );
-    ui.painter()
-        .rect_filled(rect, 0.0, paint.table(Color32::WHITE));
+    ui.painter().rect_filled(rect, 0.0, paint.table(ten.table));
     for (column, cell) in layout.cells(rect) {
         let painter = ui.painter();
         if xp {
@@ -223,11 +218,11 @@ fn header(app: &mut TaskottoApp, ui: &mut egui::Ui, layout: &TableColumns, paint
         } else {
             painter.line_segment(
                 [cell.right_top(), cell.right_bottom()],
-                Stroke::new(1.0_f32, paint.border(Color32::from_rgb(235, 235, 235))),
+                Stroke::new(1.0_f32, paint.border(ten.header_v)),
             );
             painter.line_segment(
                 [cell.left_bottom(), cell.right_bottom()],
-                Stroke::new(1.0_f32, paint.border(Color32::from_rgb(216, 216, 216))),
+                Stroke::new(1.0_f32, paint.border(ten.header_h)),
             );
         }
         let label = match column {
@@ -270,7 +265,7 @@ fn header(app: &mut TaskottoApp, ui: &mut egui::Ui, layout: &TableColumns, paint
                     .as_ref()
                     .map_or(0.0, |s| s.memory.used_fraction() * 100.0),
             };
-            let metric_fill = paint.hover(Color32::from_rgb(255, 249, 225));
+            let metric_fill = paint.hover(ten.metric_fill);
             painter.rect_filled(cell.shrink2(egui::vec2(1.0, 1.0)), 0.0, metric_fill);
             painter.text(
                 egui::pos2(cell.center().x, cell.top() + 24.0),
@@ -280,7 +275,7 @@ fn header(app: &mut TaskottoApp, ui: &mut egui::Ui, layout: &TableColumns, paint
                 if paint.hover.is_some() {
                     readable_text(metric_fill)
                 } else {
-                    Color32::from_rgb(17, 86, 142)
+                    ten.metric_ink
                 },
             );
         }
@@ -292,7 +287,7 @@ fn header(app: &mut TaskottoApp, ui: &mut egui::Ui, layout: &TableColumns, paint
             Align2::LEFT_CENTER,
             label,
             FontId::proportional(if xp || details { 12.0 } else { 13.0 }),
-            paint.on_table(Color32::from_rgb(40, 40, 40)),
+            paint.on_table(ten.ink),
         );
         if let Some(sort) = column.sort() {
             let response = ui.interact(cell, ui.id().with(("rice-sort", label)), Sense::click());
@@ -323,7 +318,7 @@ fn header(app: &mut TaskottoApp, ui: &mut egui::Ui, layout: &TableColumns, paint
                     Align2::CENTER_CENTER,
                     if app.settings.descending { "v" } else { "^" },
                     FontId::monospace(10.0),
-                    paint.on_table(Color32::from_rgb(70, 70, 70)),
+                    paint.on_table(ten.ink_sort),
                 );
             }
         }
@@ -338,18 +333,16 @@ fn section(
     height: f32,
     paint: ComponentPaint,
 ) {
+    let ten = paint.ten();
     let (rect, _) = ui.allocate_exact_size(egui::vec2(layout.width, height), Sense::hover());
     ui.painter()
-        .rect_filled(rect, 0.0, paint.control(Color32::from_rgb(245, 247, 250)));
+        .rect_filled(rect, 0.0, paint.control(ten.section));
     ui.painter().text(
         rect.left_center() + egui::vec2(11.0, 0.0),
         Align2::LEFT_CENTER,
         format!("{label} ({count})"),
         FontId::proportional(14.0),
-        paint.on_control(
-            Color32::from_rgb(245, 247, 250),
-            Color32::from_rgb(48, 64, 80),
-        ),
+        paint.on_control(ten.section, ten.section_ink),
     );
 }
 
@@ -364,24 +357,25 @@ fn process_row(
 ) {
     let p = &row.process;
     let xp = is_xp(app);
+    let ten = paint.ten();
     let selected = app.selected == Some((p.pid, p.start_ticks));
     let (rect, response) = ui.allocate_exact_size(egui::vec2(layout.width, height), Sense::click());
     let background = if selected {
         if xp {
             paint.selection(Color32::from_rgb(49, 106, 195))
         } else {
-            paint.selection(Color32::from_rgb(203, 230, 247))
+            paint.selection(ten.selected)
         }
     } else if xp || index.is_multiple_of(2) {
-        paint.table(Color32::WHITE)
+        paint.table(ten.table)
     } else {
-        paint.table(Color32::from_rgb(250, 250, 250))
+        paint.table(ten.table_alt)
     };
     let background = if response.hovered() && !selected {
         paint.hover(if xp {
             Color32::from_rgb(228, 237, 249)
         } else {
-            Color32::from_rgb(234, 247, 253)
+            ten.hover
         })
     } else {
         background
@@ -401,8 +395,10 @@ fn process_row(
         readable_text(background)
     } else if xp && selected {
         Color32::WHITE
+    } else if selected {
+        ten.selected_ink
     } else {
-        Color32::from_rgb(37, 37, 37)
+        ten.ink
     };
     let font = FontId::proportional(if xp { 12.0 } else { 13.5 });
     let memory_used = app.snapshot.as_ref().map_or(1, |s| s.memory.used()).max(1);
@@ -416,7 +412,7 @@ fn process_row(
             );
             ui.painter().rect_filled(icon, 1.0, accent(app));
             ui.painter()
-                .rect_filled(icon.shrink(4.0), 0.0, Color32::WHITE);
+                .rect_filled(icon.shrink(4.0), 0.0, ten.icon_inner);
         }
         let mut cell_text_color = text_color;
         if !selected && !xp && matches!(column, Column::Cpu | Column::Memory) {
@@ -428,7 +424,7 @@ fn process_row(
                 let tint = paint.hover(Color32::from_rgb(216, 237, 251));
                 blend(background, tint, 0.16 + intensity * 0.42)
             } else {
-                heat_color(intensity, response.hovered())
+                heat_color(intensity, response.hovered(), ten.dark)
             };
             ui.painter()
                 .rect_filled(cell.shrink2(egui::vec2(1.0, 0.0)), 0.0, heat_fill);
@@ -529,9 +525,19 @@ fn process_row(
     });
 }
 
-fn heat_color(intensity: f32, hovered: bool) -> Color32 {
+fn heat_color(intensity: f32, hovered: bool, dark: bool) -> Color32 {
     // Windows 10 shades resource cells from pale yellow to amber as use grows.
     let t = intensity.max(0.08).clamp(0.0, 1.0);
+    if dark {
+        // Muted amber on the dark table; white text stays above 4.5:1.
+        let (low, high) = if hovered {
+            ((78.0, 68.0, 34.0), (166.0, 102.0, 14.0))
+        } else {
+            ((66.0, 58.0, 30.0), (156.0, 94.0, 12.0))
+        };
+        let mix = |a: f32, b: f32| (a + (b - a) * t) as u8;
+        return Color32::from_rgb(mix(low.0, high.0), mix(low.1, high.1), mix(low.2, high.2));
+    }
     let base = if hovered {
         (250.0, 236.0, 178.0)
     } else {
@@ -561,8 +567,14 @@ mod tests {
 
     #[test]
     fn heat_scale_is_bounded_for_outlier_percentages() {
-        assert_eq!(heat_color(-20.0, false), heat_color(0.0, false));
-        assert_eq!(heat_color(200.0, false), heat_color(1.0, false));
+        assert_eq!(
+            heat_color(-20.0, false, false),
+            heat_color(0.0, false, false)
+        );
+        assert_eq!(
+            heat_color(200.0, false, false),
+            heat_color(1.0, false, false)
+        );
     }
 
     #[test]

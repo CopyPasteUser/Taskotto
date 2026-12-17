@@ -19,6 +19,7 @@ fn by_uid(rows: Vec<ProcessRow>) -> BTreeMap<u32, Vec<ProcessRow>> {
 pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let xp = is_xp(app);
     let paint = ComponentPaint::from_settings(&app.settings);
+    let ten = paint.ten();
     ui.add_space(if xp { 2.0 } else { 5.0 });
     ui.label(
         RichText::new(if xp { "Process owners" } else { "Users" })
@@ -53,8 +54,8 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 });
                 let label = format!("{name}   ·   {} processes   ·   CPU {cpu:.1}%   ·   RSS {}", rows.len(), format::bytes(memory));
                 egui::Frame::new()
-                    .fill(paint.table(if xp { Color32::from_rgb(250, 249, 241) } else { Color32::WHITE }))
-                    .stroke(Stroke::new(1.0_f32, paint.border(if xp { Color32::from_rgb(157, 156, 141) } else { Color32::from_rgb(220, 220, 220) })))
+                    .fill(paint.table(if xp { Color32::from_rgb(250, 249, 241) } else { ten.table }))
+                    .stroke(Stroke::new(1.0_f32, paint.border(if xp { Color32::from_rgb(157, 156, 141) } else { ten.border })))
                     .inner_margin(egui::Margin::same(7))
                     .show(ui, |ui| {
                         if paint.table.is_some() {

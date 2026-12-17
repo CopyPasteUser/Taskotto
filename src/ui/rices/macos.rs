@@ -5,15 +5,6 @@ use crate::theme::ComponentPaint;
 use egui::{Align2, FontId, Frame, Margin, StrokeKind};
 use std::collections::VecDeque;
 
-const WHITE: Color32 = Color32::WHITE;
-const INK: Color32 = Color32::from_rgb(37, 43, 51);
-const MUTED: Color32 = Color32::from_rgb(96, 105, 119);
-const BORDER: Color32 = Color32::from_rgb(204, 210, 219);
-const TOOLBAR: Color32 = Color32::from_rgb(238, 241, 246);
-const BLUE: Color32 = Color32::from_rgb(48, 126, 218);
-const GREEN: Color32 = Color32::from_rgb(45, 170, 115);
-const ORANGE: Color32 = Color32::from_rgb(224, 151, 57);
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Focus {
     Cpu,
@@ -41,10 +32,11 @@ fn focus(page: Page) -> Focus {
 /// segments, search and (with Taskotto's own frame) the window buttons.
 pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
     let paint = ComponentPaint::from_settings(&app.settings);
+    let pal = paint.mac();
     let own = super::caption::own_frame(app.settings.theme);
-    let fill = paint.control(TOOLBAR);
-    let ink = paint.on_control(TOOLBAR, INK);
-    let muted = paint.on_control(TOOLBAR, MUTED);
+    let fill = paint.control(pal.toolbar);
+    let ink = paint.on_control(pal.toolbar, pal.ink);
+    let muted = paint.on_control(pal.toolbar, pal.muted);
     egui::TopBottomPanel::top("mac-activity-toolbar")
         .exact_height(52.0)
         .show_separator_line(false)
@@ -66,7 +58,7 @@ pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                     rect.left_bottom() - egui::vec2(0.0, 0.5),
                     rect.right_bottom() - egui::vec2(0.0, 0.5),
                 ],
-                Stroke::new(1.0_f32, paint.border(BORDER)),
+                Stroke::new(1.0_f32, paint.border(pal.border)),
             );
             let cy = rect.center().y;
             // Title and subtitle, as in the original's toolbar.
@@ -178,15 +170,19 @@ fn tool_button(
     let response = ui.interact(rect, id, sense);
     let painter = ui.painter();
     if enabled && response.hovered() {
-        painter.rect_filled(
-            rect,
-            6.0,
-            Color32::from_black_alpha(if response.is_pointer_button_down_on() {
+        painter.rect_filled(rect, 6.0, {
+            let alpha = if response.is_pointer_button_down_on() {
                 30
             } else {
                 16
-            }),
-        );
+            };
+            // Light ink means a dark toolbar: lighten instead of darken.
+            if ink.r() > 160 {
+                Color32::from_white_alpha(alpha + 8)
+            } else {
+                Color32::from_black_alpha(alpha)
+            }
+        });
     }
     let ink = if enabled {
         ink
@@ -277,18 +273,19 @@ fn search_field(
     rect: egui::Rect,
     paint: &ComponentPaint,
 ) {
+    let pal = paint.mac();
     let focused = ui.memory(|memory| memory.has_focus(egui::Id::new("mac-search")));
     ui.painter()
-        .rect_filled(rect, 6.0, paint.control(Color32::from_rgb(226, 229, 234)));
+        .rect_filled(rect, 6.0, paint.control(pal.field));
     if focused {
         ui.painter().rect_stroke(
             rect.expand(1.5),
             7.0,
-            Stroke::new(3.0_f32, BLUE.gamma_multiply(0.45)),
+            Stroke::new(3.0_f32, pal.blue.gamma_multiply(0.45)),
             StrokeKind::Outside,
         );
     }
-    let ink = paint.on_control(TOOLBAR, MUTED);
+    let ink = paint.on_control(pal.toolbar, pal.muted);
     let glass = rect.left_center() + egui::vec2(13.0, -1.0);
     ui.painter()
         .circle_stroke(glass, 4.5, Stroke::new(1.4_f32, ink));
@@ -316,8 +313,9 @@ fn search_field(
 
 /// The CPU / Memory / Energy / Disk / Network segmented control.
 fn segments(app: &mut TaskottoApp, ui: &mut egui::Ui, rect: egui::Rect, paint: &ComponentPaint) {
+    let pal = paint.mac();
     let painter = ui.painter().clone();
-    painter.rect_filled(rect, 6.0, paint.control(Color32::from_rgb(222, 225, 230)));
+    painter.rect_filled(rect, 6.0, paint.control(pal.segment_bg));
     let width = rect.width() / TABS.len() as f32;
     let active = TABS.iter().position(|(page, _, _)| *page == app.page);
     for (index, (page, name, _)) in TABS.iter().enumerate() {
@@ -334,20 +332,20 @@ fn segments(app: &mut TaskottoApp, ui: &mut egui::Ui, rect: egui::Rect, paint: &
                 5.0,
                 Color32::from_black_alpha(26),
             );
-            painter.rect_filled(pill, 5.0, paint.selection(WHITE));
+            painter.rect_filled(pill, 5.0, paint.selection(pal.pill));
         } else if index > 0 && active != Some(index - 1) {
             painter.line_segment(
                 [
                     cell.left_top() + egui::vec2(0.0, 6.0),
                     cell.left_bottom() - egui::vec2(0.0, 6.0),
                 ],
-                Stroke::new(1.0_f32, paint.border(Color32::from_rgb(196, 200, 207))),
+                Stroke::new(1.0_f32, paint.border(pal.segment_border)),
             );
         }
         let color = if selected {
-            paint.on_selection(WHITE, INK)
+            paint.on_selection(pal.white, pal.ink)
         } else {
-            paint.on_control(TOOLBAR, INK)
+            paint.on_control(pal.toolbar, pal.ink)
         };
         painter.text(
             cell.center(),
@@ -368,10 +366,11 @@ pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
         return;
     }
     let paint = ComponentPaint::from_settings(&app.settings);
+    let pal = paint.mac();
     egui::TopBottomPanel::top("mac-activity-segments")
         .exact_height(36.0)
         .show_separator_line(false)
-        .frame(Frame::NONE.fill(paint.control(TOOLBAR)))
+        .frame(Frame::NONE.fill(paint.control(pal.toolbar)))
         .show(ctx, |ui| {
             let rect = ui.max_rect();
             let total = (rect.width() - 24.0).min(5.0 * 74.0);
@@ -386,37 +385,38 @@ pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
 
 pub(super) fn vertical_navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
     let paint = ComponentPaint::from_settings(&app.settings);
+    let pal = paint.mac();
     egui::SidePanel::left("mac-custom-sidebar")
         .resizable(false)
         .exact_width(147.0)
         .frame(
             Frame::NONE
-                .fill(paint.control(TOOLBAR))
+                .fill(paint.control(pal.toolbar))
                 .inner_margin(Margin::symmetric(9, 12)),
         )
         .show(ctx, |ui| {
             if paint.control.is_some() || ThemeStyle::from_settings(&app.settings).dark {
-                ui.visuals_mut().override_text_color = Some(paint.on_control(TOOLBAR, INK));
+                ui.visuals_mut().override_text_color = Some(paint.on_control(pal.toolbar, pal.ink));
             }
             ui.label(
                 RichText::new("ACTIVITY")
                     .small()
                     .strong()
-                    .color(paint.on_control(TOOLBAR, MUTED)),
+                    .color(paint.on_control(pal.toolbar, pal.muted)),
             );
             ui.add_space(7.0);
             for (page, name, _) in TABS {
                 let active = app.page == page;
                 let button = if paint.control.is_some() || paint.selection.is_some() {
                     egui::Button::new(RichText::new(name).color(if active {
-                        paint.on_selection(BLUE, WHITE)
+                        paint.on_selection(pal.blue, pal.white)
                     } else {
-                        paint.on_control(TOOLBAR, INK)
+                        paint.on_control(pal.toolbar, pal.ink)
                     }))
                     .fill(if active {
-                        paint.selection(BLUE)
+                        paint.selection(pal.blue)
                     } else {
-                        paint.control(TOOLBAR)
+                        paint.control(pal.toolbar)
                     })
                     .selected(active)
                 } else {
@@ -437,22 +437,23 @@ pub(super) fn vertical_navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
 pub(super) fn statusbar(app: &TaskottoApp, ctx: &egui::Context) {
     let current = focus(app.page);
     let paint = ComponentPaint::from_settings(&app.settings);
+    let pal = paint.mac();
     egui::TopBottomPanel::bottom("mac-activity-summary")
         .resizable(false)
         .exact_height(133.0 * app.settings.chart_scale)
         .frame(
             Frame::NONE
                 .corner_radius(super::caption::bottom_corners(app.settings.theme, ctx))
-                .fill(paint.table(Color32::from_rgb(246, 247, 250)))
+                .fill(paint.table(pal.window))
                 .inner_margin(Margin::symmetric(14, 11)),
         )
         .show(ctx, |ui| {
             if paint.table.is_some() || ThemeStyle::from_settings(&app.settings).dark {
-                ui.visuals_mut().override_text_color = Some(paint.on_table(INK));
+                ui.visuals_mut().override_text_color = Some(paint.on_table(pal.ink));
             }
             ui.painter().line_segment(
                 [ui.max_rect().left_top(), ui.max_rect().right_top()],
-                Stroke::new(1.0_f32, paint.border(BORDER)),
+                Stroke::new(1.0_f32, paint.border(pal.border)),
             );
             ui.horizontal_top(|ui| {
                 let available = ui.available_width();
@@ -471,18 +472,21 @@ pub(super) fn statusbar(app: &TaskottoApp, ctx: &egui::Context) {
                         ui.label(
                             RichText::new(label)
                                 .size(10.0)
-                                .color(paint.on_table(MUTED))
+                                .color(paint.on_table(pal.muted))
                                 .strong(),
                         );
                         let series: Vec<(&VecDeque<f32>, Color32)> = match current {
-                            Focus::Cpu | Focus::Energy => vec![(&app.history.cpu, BLUE)],
-                            Focus::Memory => vec![(&app.history.memory, GREEN)],
+                            Focus::Cpu | Focus::Energy => vec![(&app.history.cpu, pal.blue)],
+                            Focus::Memory => vec![(&app.history.memory, pal.green)],
                             Focus::Disk => vec![
-                                (&app.history.disk_read, BLUE),
-                                (&app.history.disk_write, ORANGE),
+                                (&app.history.disk_read, pal.blue),
+                                (&app.history.disk_write, pal.orange),
                             ],
                             Focus::Network => {
-                                vec![(&app.history.received, BLUE), (&app.history.sent, ORANGE)]
+                                vec![
+                                    (&app.history.received, pal.blue),
+                                    (&app.history.sent, pal.orange),
+                                ]
                             }
                         };
                         let max = if matches!(current, Focus::Cpu | Focus::Memory | Focus::Energy) {
@@ -555,13 +559,15 @@ pub(super) fn statusbar(app: &TaskottoApp, ctx: &egui::Context) {
                         .show(ui, |ui| {
                             for (title, value) in stats {
                                 ui.label(
-                                    RichText::new(title).size(11.0).color(paint.on_table(MUTED)),
+                                    RichText::new(title)
+                                        .size(11.0)
+                                        .color(paint.on_table(pal.muted)),
                                 );
                                 ui.label(
                                     RichText::new(value)
                                         .size(11.0)
                                         .strong()
-                                        .color(paint.on_table(INK)),
+                                        .color(paint.on_table(pal.ink)),
                                 );
                                 ui.end_row();
                             }
@@ -582,19 +588,20 @@ fn sparkline(
     height: f32,
     paint: ComponentPaint,
 ) {
+    let pal = paint.mac();
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width.max(115.0), height), Sense::hover());
-    ui.painter().rect_filled(rect, 3.0, paint.table(WHITE));
+    ui.painter().rect_filled(rect, 3.0, paint.table(pal.white));
     ui.painter().rect_stroke(
         rect,
         3.0,
-        Stroke::new(1.0_f32, paint.border(BORDER)),
+        Stroke::new(1.0_f32, paint.border(pal.border)),
         StrokeKind::Inside,
     );
     for level in [0.25, 0.5, 0.75] {
         let y = rect.bottom() - rect.height() * level;
         ui.painter().line_segment(
             [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
-            Stroke::new(0.5_f32, paint.border(Color32::from_rgb(232, 235, 241))),
+            Stroke::new(0.5_f32, paint.border(pal.row_line)),
         );
     }
     for &(data, color) in series {
@@ -708,15 +715,16 @@ fn cell(
     height: f32,
     paint: ComponentPaint,
 ) -> egui::Response {
+    let pal = paint.mac();
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), Sense::click());
     let background = if selected {
-        paint.selection(Color32::from_rgb(47, 119, 212))
+        paint.selection(pal.selected)
     } else if response.hovered() {
-        paint.hover(Color32::from_rgb(231, 240, 253))
+        paint.hover(pal.hover)
     } else if row.is_multiple_of(2) {
-        paint.table(WHITE)
+        paint.table(pal.white)
     } else {
-        paint.table(Color32::from_rgb(247, 248, 250))
+        paint.table(pal.row_alt)
     };
     ui.painter().rect_filled(rect, 0.0, background);
     ui.painter().with_clip_rect(rect.shrink(4.0)).text(
@@ -725,18 +733,25 @@ fn cell(
         text,
         FontId::proportional(12.3),
         if selected {
-            paint.on_selection(Color32::from_rgb(47, 119, 212), WHITE)
+            paint.on_selection(pal.selected, pal.white)
         } else if response.hovered() && paint.hover.is_some() {
             crate::theme::readable_text(background)
         } else {
-            paint.on_table(INK)
+            paint.on_table(pal.ink)
         },
     );
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect.shrink(1.0),
             0.0,
-            Stroke::new(1.3_f32, if selected { WHITE } else { paint.border(BLUE) }),
+            Stroke::new(
+                1.3_f32,
+                if selected {
+                    pal.white
+                } else {
+                    paint.border(pal.blue)
+                },
+            ),
             StrokeKind::Inside,
         );
     }
@@ -794,6 +809,7 @@ fn column_value(column: Column, process: &Process, app: &TaskottoApp) -> String 
 
 pub(super) fn process_table(app: &mut TaskottoApp, ui: &mut egui::Ui, focus: Focus) {
     let paint = ComponentPaint::from_settings(&app.settings);
+    let pal = paint.mac();
     let Some(_) = &app.snapshot else {
         ui.spinner();
         ui.label("Reading live Linux processes…");
@@ -817,8 +833,8 @@ pub(super) fn process_table(app: &mut TaskottoApp, ui: &mut egui::Ui, focus: Foc
     };
     let height = (ui.available_height() - 26.0).max(60.0);
     Frame::NONE
-        .fill(paint.table(WHITE))
-        .stroke(Stroke::new(1.0_f32, paint.border(BORDER)))
+        .fill(paint.table(pal.white))
+        .stroke(Stroke::new(1.0_f32, paint.border(pal.border)))
         .show(ui, |ui| {
             ui.set_min_height(height);
             let width = (ui.available_width() - 13.0).max(395.0);
@@ -837,18 +853,14 @@ pub(super) fn process_table(app: &mut TaskottoApp, ui: &mut egui::Ui, focus: Foc
                     };
                     let (rect, response) =
                         ui.allocate_exact_size(egui::vec2(width, 27.0), Sense::click());
-                    ui.painter().rect_filled(
-                        rect,
-                        0.0,
-                        paint.table(Color32::from_rgb(243, 245, 248)),
-                    );
+                    ui.painter().rect_filled(rect, 0.0, paint.table(pal.header));
                     ui.painter().line_segment(
                         [rect.left_bottom(), rect.right_bottom()],
-                        Stroke::new(1.0_f32, paint.border(BORDER)),
+                        Stroke::new(1.0_f32, paint.border(pal.border)),
                     );
                     ui.painter().line_segment(
                         [rect.right_top(), rect.right_bottom()],
-                        Stroke::new(0.7_f32, paint.border(BORDER)),
+                        Stroke::new(0.7_f32, paint.border(pal.border)),
                     );
                     ui.painter().with_clip_rect(rect.shrink(4.0)).text(
                         rect.left_center() + egui::vec2(9.0, 0.0),
@@ -856,9 +868,9 @@ pub(super) fn process_table(app: &mut TaskottoApp, ui: &mut egui::Ui, focus: Foc
                         title,
                         FontId::proportional(11.5),
                         if paint.table.is_some() {
-                            paint.on_table(INK)
+                            paint.on_table(pal.ink)
                         } else {
-                            MUTED
+                            pal.muted
                         },
                     );
                     if response.clicked()
@@ -879,7 +891,7 @@ pub(super) fn process_table(app: &mut TaskottoApp, ui: &mut egui::Ui, focus: Foc
                 ui.vertical_centered(|ui| {
                     ui.label(
                         RichText::new("No processes match the current search or filter.")
-                            .color(paint.on_table(INK)),
+                            .color(paint.on_table(pal.ink)),
                     );
                     if ui.button("Clear search").clicked() {
                         app.query.clear();
@@ -948,7 +960,7 @@ pub(super) fn process_table(app: &mut TaskottoApp, ui: &mut egui::Ui, focus: Foc
                     }
                 });
         });
-    ui.label(RichText::new(note).size(10.5).color(MUTED));
+    ui.label(RichText::new(note).size(10.5).color(pal.muted));
 }
 
 pub(super) fn network_page(app: &TaskottoApp, ui: &mut egui::Ui) {
@@ -958,15 +970,16 @@ pub(super) fn network_page(app: &TaskottoApp, ui: &mut egui::Ui) {
         return;
     };
     let paint = ComponentPaint::from_settings(&app.settings);
+    let pal = paint.mac();
     let style = ThemeStyle::from_settings(&app.settings);
-    let ink = if style.dark { style.text } else { INK };
-    let muted = if style.dark { style.text } else { MUTED };
+    let ink = if style.dark { style.text } else { pal.ink };
+    let muted = if style.dark { style.text } else { pal.muted };
     egui::ScrollArea::vertical().show(ui, |ui| {
         ui.label(RichText::new("Network Activity").size(17.0).strong().color(ink));
         ui.label(RichText::new("Linux-wide non-loopback interfaces · true rate samples, not per-process networking").small().color(muted));
         ui.add_space(11.0);
         let max = super::super::graph_max(&app.history.received, &app.history.sent);
-        sparkline(ui, &[(&app.history.received, BLUE), (&app.history.sent, ORANGE)],
+        sparkline(ui, &[(&app.history.received, pal.blue), (&app.history.sent, pal.orange)],
             max, ui.available_width() - 5.0, ui.available_height().clamp(125.0, 310.0) * 0.62 * app.settings.chart_scale, paint);
         ui.add_space(16.0);
         egui::Grid::new("mac-network-details").num_columns(2).spacing([32.0, 12.0]).show(ui, |ui| {
@@ -987,8 +1000,9 @@ pub(super) fn network_page(app: &TaskottoApp, ui: &mut egui::Ui) {
 pub(super) fn info_dialog(app: &mut TaskottoApp, ctx: &egui::Context) {
     let mut open = app.mac_info_open;
     let paint = ComponentPaint::from_settings(&app.settings);
-    let ink = paint.on_table(INK);
-    let muted = paint.on_table(MUTED);
+    let pal = paint.mac();
+    let ink = paint.on_table(pal.ink);
+    let muted = paint.on_table(pal.muted);
     egui::Window::new("Process Information")
         .id(egui::Id::new("mac-process-information"))
         .anchor(Align2::CENTER_CENTER, egui::Vec2::ZERO)
@@ -997,8 +1011,8 @@ pub(super) fn info_dialog(app: &mut TaskottoApp, ctx: &egui::Context) {
         .open(&mut open)
         .frame(
             Frame::window(&ctx.style())
-                .fill(paint.table(Color32::from_rgb(248, 249, 251)))
-                .stroke(Stroke::new(1.0_f32, paint.border(BORDER)))
+                .fill(paint.table(pal.dialog))
+                .stroke(Stroke::new(1.0_f32, paint.border(pal.border)))
                 .inner_margin(Margin::same(13)),
         )
         .show(ctx, |ui| {
@@ -1092,7 +1106,7 @@ pub(super) fn info_dialog(app: &mut TaskottoApp, ctx: &egui::Context) {
             ui.label(
                 RichText::new("Linux signals require confirmation; no automatic elevation.")
                     .small()
-                    .color(MUTED),
+                    .color(pal.muted),
             );
         });
     app.mac_info_open = open;

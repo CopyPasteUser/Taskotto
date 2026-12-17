@@ -24,6 +24,8 @@ pub(crate) struct ComponentPaint {
     pub border: Option<Color32>,
     pub table: Option<Color32>,
     pub selection: Option<Color32>,
+    /// Windows 10 / macOS skins only: use their dark palette as fallback.
+    pub dark: bool,
 }
 
 impl ComponentPaint {
@@ -35,7 +37,17 @@ impl ComponentPaint {
             border: components.border.as_deref().and_then(parse_hex),
             table: components.table.as_deref().and_then(parse_hex),
             selection: components.selection.as_deref().and_then(parse_hex),
+            dark: ThemeStyle::skin_dark(settings),
         }
+    }
+
+    /// Palette of the Windows 10 look (light values equal the old constants).
+    pub fn ten(self) -> TenPalette {
+        ten_palette(self.dark)
+    }
+    /// Palette of the macOS Activity Monitor look.
+    pub fn mac(self) -> MacPalette {
+        mac_palette(self.dark)
     }
 
     pub fn control(self, fallback: Color32) -> Color32 {
@@ -69,8 +81,28 @@ impl ComponentPaint {
 }
 
 impl ThemeStyle {
+    /// Only the Windows 10 and macOS looks have a dark variant; XP Luna and
+    /// the other historical skins stay light whatever the desktop prefers.
+    pub(crate) fn skin_dark(settings: &Settings) -> bool {
+        match settings.theme {
+            Theme::Windows10 | Theme::Macos => {
+                match settings.surface_hex.as_deref().and_then(parse_hex) {
+                    Some(surface) => luminance(surface) < 0.18,
+                    None => settings.prefers_dark(),
+                }
+            }
+            _ => false,
+        }
+    }
+
     pub fn from_settings(settings: &Settings) -> Self {
+        let skin_dark =
+            matches!(settings.theme, Theme::Windows10 | Theme::Macos) && Self::skin_dark(settings);
         let (dark, surface, text, accent, rounding) = match settings.theme {
+            Theme::Windows10 if skin_dark => {
+                (true, (32, 32, 32), (255, 255, 255), (0, 120, 215), 0)
+            }
+            Theme::Macos if skin_dark => (true, (30, 30, 30), (230, 230, 230), (10, 132, 255), 9),
             Theme::System => (true, (25, 36, 51), (231, 237, 247), (130, 180, 255), 8),
             Theme::Windows98 => (false, (192, 192, 192), (0, 0, 0), (0, 0, 128), 0),
             Theme::XpLuna => (false, (236, 233, 216), (29, 29, 29), (42, 99, 198), 0),
@@ -153,6 +185,28 @@ impl ThemeStyle {
                 visuals.widgets.inactive.bg_stroke.color = Color32::from_rgb(145, 144, 130);
                 visuals.widgets.noninteractive.bg_stroke.color = Color32::from_rgb(137, 136, 123);
                 visuals.widgets.hovered.bg_fill = Color32::from_rgb(251, 249, 237);
+                visuals.widgets.active.bg_fill = self.accent;
+            }
+            Theme::Windows10 if self.dark => {
+                let p = ten_palette(true);
+                visuals.extreme_bg_color = p.table;
+                visuals.faint_bg_color = p.table_alt;
+                visuals.widgets.noninteractive.bg_fill = self.surface;
+                visuals.widgets.inactive.bg_fill = p.table;
+                visuals.widgets.inactive.bg_stroke.color = p.border_strong;
+                visuals.widgets.noninteractive.bg_stroke.color = p.border;
+                visuals.widgets.hovered.bg_fill = p.hover;
+                visuals.widgets.active.bg_fill = self.accent;
+            }
+            Theme::Macos if self.dark => {
+                let p = mac_palette(true);
+                visuals.extreme_bg_color = p.white;
+                visuals.faint_bg_color = p.row_alt;
+                visuals.widgets.noninteractive.bg_fill = self.surface;
+                visuals.widgets.inactive.bg_fill = p.field;
+                visuals.widgets.inactive.bg_stroke.color = p.segment_border;
+                visuals.widgets.noninteractive.bg_stroke.color = p.border;
+                visuals.widgets.hovered.bg_fill = p.hover;
                 visuals.widgets.active.bg_fill = self.accent;
             }
             Theme::Windows10 => {
@@ -303,6 +357,176 @@ impl ThemeStyle {
     }
 }
 
+/// Windows 10 Task Manager colours. The light values are the original
+/// constants of the renderers, so light mode is pixel-identical.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TenPalette {
+    pub dark: bool,
+    pub table: Color32,
+    pub table_alt: Color32,
+    pub ink: Color32,
+    pub ink_muted: Color32,
+    pub ink_sort: Color32,
+    pub border: Color32,
+    pub border_strong: Color32,
+    pub header_v: Color32,
+    pub header_h: Color32,
+    pub hover: Color32,
+    pub selected: Color32,
+    pub selected_ink: Color32,
+    pub section: Color32,
+    pub section_ink: Color32,
+    pub metric_fill: Color32,
+    pub metric_ink: Color32,
+    pub tile_selected: Color32,
+    pub chart_fill: Color32,
+    pub chart_grid: Color32,
+    pub icon_inner: Color32,
+    /// Menu strip, tabs and status bar behind the table.
+    pub bar: Color32,
+    pub nav_side: Color32,
+    pub nav_selected: Color32,
+    pub nav_hover: Color32,
+    pub tab_selected: Color32,
+}
+
+pub(crate) fn ten_palette(dark: bool) -> TenPalette {
+    let c = Color32::from_rgb;
+    if dark {
+        TenPalette {
+            dark,
+            table: c(0x2B, 0x2B, 0x2B),
+            table_alt: c(0x27, 0x27, 0x27),
+            ink: Color32::WHITE,
+            ink_muted: c(0xA0, 0xA0, 0xA0),
+            ink_sort: c(0xD0, 0xD0, 0xD0),
+            border: c(0x3F, 0x3F, 0x3F),
+            border_strong: c(0x5A, 0x5A, 0x5A),
+            header_v: c(0x3F, 0x3F, 0x3F),
+            header_h: c(0x4A, 0x4A, 0x4A),
+            hover: c(0x38, 0x38, 0x38),
+            // #0078D7 at about 40 % over the row colour, kept opaque.
+            selected: c(26, 74, 112),
+            selected_ink: Color32::WHITE,
+            section: c(0x33, 0x33, 0x33),
+            section_ink: c(0xE6, 0xE6, 0xE6),
+            metric_fill: c(0x4A, 0x40, 0x1C),
+            metric_ink: c(0xFF, 0xE0, 0x82),
+            tile_selected: c(0x33, 0x3D, 0x47),
+            chart_fill: c(0x1C, 0x1F, 0x22),
+            chart_grid: c(0x3F, 0x4A, 0x52),
+            icon_inner: c(0x2B, 0x2B, 0x2B),
+            bar: c(0x20, 0x20, 0x20),
+            nav_side: c(0x25, 0x25, 0x25),
+            nav_selected: c(0x3A, 0x3A, 0x3A),
+            nav_hover: c(0x33, 0x33, 0x33),
+            tab_selected: c(0x2B, 0x2B, 0x2B),
+        }
+    } else {
+        TenPalette {
+            dark,
+            table: Color32::WHITE,
+            table_alt: c(250, 250, 250),
+            ink: c(37, 37, 37),
+            ink_muted: c(91, 91, 91),
+            ink_sort: c(70, 70, 70),
+            border: c(218, 218, 218),
+            border_strong: c(173, 173, 173),
+            header_v: c(235, 235, 235),
+            header_h: c(216, 216, 216),
+            hover: c(234, 247, 253),
+            selected: c(203, 230, 247),
+            selected_ink: c(37, 37, 37),
+            section: c(245, 247, 250),
+            section_ink: c(48, 64, 80),
+            metric_fill: c(255, 249, 225),
+            metric_ink: c(17, 86, 142),
+            tile_selected: c(234, 244, 251),
+            chart_fill: c(252, 254, 255),
+            chart_grid: c(197, 222, 237),
+            icon_inner: Color32::WHITE,
+            bar: Color32::WHITE,
+            nav_side: c(248, 249, 250),
+            nav_selected: c(222, 236, 246),
+            nav_hover: c(236, 240, 243),
+            tab_selected: c(242, 249, 254),
+        }
+    }
+}
+
+/// macOS Activity Monitor colours; light values equal the old constants.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MacPalette {
+    pub white: Color32,
+    pub ink: Color32,
+    pub muted: Color32,
+    pub border: Color32,
+    pub toolbar: Color32,
+    pub blue: Color32,
+    pub green: Color32,
+    pub orange: Color32,
+    pub window: Color32,
+    pub row_alt: Color32,
+    pub hover: Color32,
+    pub selected: Color32,
+    pub header: Color32,
+    pub dialog: Color32,
+    pub field: Color32,
+    pub segment_bg: Color32,
+    pub segment_border: Color32,
+    pub pill: Color32,
+    pub row_line: Color32,
+}
+
+pub(crate) fn mac_palette(dark: bool) -> MacPalette {
+    let c = Color32::from_rgb;
+    if dark {
+        MacPalette {
+            white: c(0x28, 0x28, 0x28),
+            ink: c(0xE6, 0xE6, 0xE6),
+            muted: c(0x9A, 0x9A, 0x9A),
+            border: c(0x3A, 0x3A, 0x3A),
+            toolbar: c(0x2B, 0x2B, 0x2B),
+            blue: c(0x0A, 0x84, 0xFF),
+            green: c(0x32, 0xD7, 0x4B),
+            orange: c(0xFF, 0x9F, 0x0A),
+            window: c(0x1E, 0x1E, 0x1E),
+            row_alt: c(0x2D, 0x2D, 0x2D),
+            hover: c(0x36, 0x3F, 0x4E),
+            selected: c(0x00, 0x60, 0xDF),
+            header: c(0x32, 0x32, 0x32),
+            dialog: c(0x2C, 0x2C, 0x2C),
+            field: c(0x3C, 0x3C, 0x3C),
+            segment_bg: c(0x3A, 0x3A, 0x3A),
+            segment_border: c(0x4A, 0x4A, 0x4A),
+            pill: c(0x63, 0x63, 0x66),
+            row_line: c(0x32, 0x32, 0x32),
+        }
+    } else {
+        MacPalette {
+            white: Color32::WHITE,
+            ink: c(37, 43, 51),
+            muted: c(96, 105, 119),
+            border: c(204, 210, 219),
+            toolbar: c(238, 241, 246),
+            blue: c(48, 126, 218),
+            green: c(45, 170, 115),
+            orange: c(224, 151, 57),
+            window: c(246, 247, 250),
+            row_alt: c(247, 248, 250),
+            hover: c(231, 240, 253),
+            selected: c(47, 119, 212),
+            header: c(243, 245, 248),
+            dialog: c(248, 249, 251),
+            field: c(226, 229, 234),
+            segment_bg: c(222, 225, 230),
+            segment_border: c(196, 200, 207),
+            pill: Color32::WHITE,
+            row_line: c(232, 235, 241),
+        }
+    }
+}
+
 fn rgb((r, g, b): (u8, u8, u8)) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
@@ -318,7 +542,7 @@ pub(crate) fn parse_hex(hex: &str) -> Option<Color32> {
     ))
 }
 
-fn luminance(color: Color32) -> f32 {
+pub(crate) fn luminance(color: Color32) -> f32 {
     let linear = |component: u8| {
         let value = component as f32 / 255.0;
         if value <= 0.04045 {
@@ -330,7 +554,7 @@ fn luminance(color: Color32) -> f32 {
     linear(color.r()) * 0.2126 + linear(color.g()) * 0.7152 + linear(color.b()) * 0.0722
 }
 
-fn contrast_ratio(first: Color32, second: Color32) -> f32 {
+pub(crate) fn contrast_ratio(first: Color32, second: Color32) -> f32 {
     let a = luminance(first);
     let b = luminance(second);
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
@@ -477,5 +701,121 @@ mod tests {
             crate::config::LayoutMode::Auto.resolve(Theme::Windows10),
             crate::config::LayoutMode::TopTabs
         );
+    }
+
+    fn dark_settings(theme: Theme) -> Settings {
+        Settings {
+            theme,
+            color_mode: crate::config::ColorMode::Dark,
+            ..Settings::default()
+        }
+    }
+
+    #[test]
+    fn dark_mode_only_affects_windows10_and_macos() {
+        for theme in Theme::ALL {
+            let style = ThemeStyle::from_settings(&dark_settings(theme));
+            let expected = matches!(theme, Theme::Windows10 | Theme::Macos);
+            // The System preset is dark by design, independent of the mode.
+            if theme != Theme::System {
+                assert_eq!(style.dark, expected, "{}", theme.label());
+            }
+            assert_eq!(ThemeStyle::skin_dark(&dark_settings(theme)), expected);
+        }
+        let light = Settings {
+            theme: Theme::Windows10,
+            color_mode: crate::config::ColorMode::Light,
+            ..Settings::default()
+        };
+        assert!(!ThemeStyle::from_settings(&light).dark);
+    }
+
+    #[test]
+    fn color_mode_resolves_env_only_for_auto() {
+        use crate::config::ColorMode::*;
+        assert!(!Auto.resolve(None));
+        assert!(!Auto.resolve(Some("prefer-light")));
+        assert!(Auto.resolve(Some("prefer-dark")));
+        assert!(!Light.resolve(Some("prefer-dark")));
+        assert!(Dark.resolve(None));
+    }
+
+    #[test]
+    fn dark_palettes_are_legible() {
+        let t = ten_palette(true);
+        for (ink, bg) in [
+            (t.ink, t.table),
+            (t.ink, t.table_alt),
+            (t.ink, t.hover),
+            (t.ink_muted, t.table),
+            (t.ink_sort, t.table),
+            (t.selected_ink, t.selected),
+            (t.section_ink, t.section),
+            (t.metric_ink, t.metric_fill),
+            (t.ink, t.tile_selected),
+        ] {
+            assert!(contrast_ratio(ink, bg) >= 4.5, "{ink:?} on {bg:?}");
+        }
+        let m = mac_palette(true);
+        for (ink, bg) in [
+            (m.ink, m.white),
+            (m.ink, m.row_alt),
+            (m.ink, m.window),
+            (m.ink, m.toolbar),
+            (m.ink, m.header),
+            (m.ink, m.dialog),
+            (m.ink, m.field),
+            (m.ink, m.hover),
+            (m.ink, m.pill),
+            (m.muted, m.white),
+            (m.muted, m.window),
+            (m.muted, m.toolbar),
+            (Color32::WHITE, m.selected),
+        ] {
+            assert!(contrast_ratio(ink, bg) >= 4.5, "{ink:?} on {bg:?}");
+        }
+        assert_eq!(m.blue, Color32::from_rgb(10, 132, 255));
+    }
+
+    #[test]
+    fn palette_follows_the_dark_flag_and_light_is_unchanged() {
+        let light = ComponentPaint::from_settings(&Settings {
+            theme: Theme::Windows10,
+            color_mode: crate::config::ColorMode::Light,
+            ..Settings::default()
+        });
+        assert!(!light.dark);
+        assert_eq!(light.ten().table, Color32::WHITE);
+        assert_eq!(light.mac().ink, Color32::from_rgb(37, 43, 51));
+        let dark = ComponentPaint::from_settings(&dark_settings(Theme::Macos));
+        assert!(dark.dark);
+        assert_eq!(dark.mac().window, Color32::from_rgb(30, 30, 30));
+        assert_eq!(dark.ten().table, Color32::from_rgb(43, 43, 43));
+        // XP stays light under the same request.
+        assert!(!ComponentPaint::from_settings(&dark_settings(Theme::XpLuna)).dark);
+        // A component override still wins over the dark fallback.
+        let mut custom = dark_settings(Theme::Windows10);
+        custom.components.table = Some("#102030".into());
+        let paint = ComponentPaint::from_settings(&custom);
+        assert_eq!(
+            paint.table(paint.ten().table),
+            Color32::from_rgb(16, 32, 48)
+        );
+    }
+
+    #[test]
+    fn dark_visuals_are_dark_for_the_two_skins() {
+        let ctx = egui::Context::default();
+        for theme in [Theme::Windows10, Theme::Macos] {
+            let s = dark_settings(theme);
+            ThemeStyle::from_settings(&s).apply(&ctx, &s);
+            let v = ctx.style().visuals.clone();
+            assert!(v.dark_mode);
+            assert!(luminance(v.extreme_bg_color) < 0.1);
+            assert!(luminance(v.panel_fill) < 0.05);
+        }
+        let xp = dark_settings(Theme::XpLuna);
+        ThemeStyle::from_settings(&xp).apply(&ctx, &xp);
+        assert!(!ctx.style().visuals.dark_mode);
     }
 }

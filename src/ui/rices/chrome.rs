@@ -11,10 +11,12 @@ pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
 pub(super) fn menu_bar(app: &mut TaskottoApp, ctx: &egui::Context) {
     let xp = is_xp(app);
     let paint = ComponentPaint::from_settings(&app.settings);
+    let ten = paint.ten();
+    let ink = if paint.dark { ten.ink } else { Color32::BLACK };
     let surface = if xp {
         Color32::from_rgb(236, 233, 216)
     } else {
-        Color32::WHITE
+        ten.bar
     };
     egui::TopBottomPanel::top("rice-menu-strip")
         .frame(
@@ -24,8 +26,7 @@ pub(super) fn menu_bar(app: &mut TaskottoApp, ctx: &egui::Context) {
         )
         .show(ctx, |ui| {
             if paint.control.is_some() || ThemeStyle::from_settings(&app.settings).dark {
-                ui.visuals_mut().override_text_color =
-                    Some(paint.on_control(surface, Color32::BLACK));
+                ui.visuals_mut().override_text_color = Some(paint.on_control(surface, ink));
             }
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = if xp { 5.0 } else { 10.0 };
@@ -137,10 +138,12 @@ pub(super) fn menu_bar(app: &mut TaskottoApp, ctx: &egui::Context) {
 pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
     let xp = is_xp(app);
     let paint = ComponentPaint::from_settings(&app.settings);
+    let ten = paint.ten();
+    let ink = if paint.dark { ten.ink } else { Color32::BLACK };
     let surface = if xp {
         Color32::from_rgb(236, 233, 216)
     } else {
-        Color32::WHITE
+        ten.bar
     };
     egui::TopBottomPanel::top("rice-navigation-tabs")
         .frame(
@@ -150,8 +153,7 @@ pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
         )
         .show(ctx, |ui| {
             if paint.control.is_some() || ThemeStyle::from_settings(&app.settings).dark {
-                ui.visuals_mut().override_text_color =
-                    Some(paint.on_control(surface, Color32::BLACK));
+                ui.visuals_mut().override_text_color = Some(paint.on_control(surface, ink));
             }
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = if xp { 2.0 } else { 0.0 };
@@ -181,15 +183,14 @@ pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
                 for &(page, label) in tabs {
                     let selected = app.page == page;
                     let title = if selected && paint.selection.is_some() {
-                        RichText::new(label)
-                            .color(paint.on_selection(Color32::WHITE, Color32::BLACK))
+                        RichText::new(label).color(paint.on_selection(Color32::WHITE, ink))
                     } else if selected
                         && (paint.control.is_some()
                             || ThemeStyle::from_settings(&app.settings).dark)
                     {
-                        RichText::new(label).color(Color32::BLACK)
+                        RichText::new(label).color(ink)
                     } else if !selected && paint.control.is_some() {
-                        RichText::new(label).color(paint.on_control(surface, Color32::BLACK))
+                        RichText::new(label).color(paint.on_control(surface, ink))
                     } else {
                         RichText::new(label)
                     };
@@ -208,9 +209,9 @@ pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
                     } else {
                         egui::Button::new(title)
                             .fill(if selected {
-                                paint.selection(Color32::from_rgb(242, 249, 254))
+                                paint.selection(ten.tab_selected)
                             } else {
-                                paint.control(Color32::WHITE)
+                                paint.control(ten.bar)
                             })
                             .stroke(Stroke::NONE)
                             .corner_radius(0)
@@ -261,7 +262,7 @@ pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
                 paint.border(if xp {
                     Color32::from_rgb(134, 132, 117)
                 } else {
-                    Color32::from_rgb(221, 221, 221)
+                    ten.border
                 }),
             );
         });
@@ -272,24 +273,32 @@ pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
 /// existing Sidebar navigation setting, not called the historical default.
 pub(super) fn vertical_navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
     let paint = ComponentPaint::from_settings(&app.settings);
+    let ten = paint.ten();
+    let ink = if paint.dark { ten.ink } else { Color32::BLACK };
     egui::SidePanel::left("rice-win10-vertical-navigation")
         .resizable(false)
         .exact_width(188.0)
         .frame(
             Frame::NONE
-                .fill(paint.control(Color32::from_rgb(248, 249, 250)))
+                .fill(paint.control(ten.nav_side))
                 .inner_margin(Margin::symmetric(8, 12)),
         )
         .show(ctx, |ui| {
             if paint.control.is_some() || ThemeStyle::from_settings(&app.settings).dark {
-                ui.visuals_mut().override_text_color =
-                    Some(paint.on_control(Color32::WHITE, Color32::BLACK));
+                ui.visuals_mut().override_text_color = Some(paint.on_control(ten.nav_side, ink));
             }
             ui.label(
                 RichText::new("TASKOTTO")
                     .size(12.0)
                     .strong()
-                    .color(paint.on_control(Color32::WHITE, Color32::from_rgb(82, 90, 98))),
+                    .color(paint.on_control(
+                        ten.nav_side,
+                        if paint.dark {
+                            ten.ink_muted
+                        } else {
+                            Color32::from_rgb(82, 90, 98)
+                        },
+                    )),
             );
             ui.add_space(10.0);
             for (page, title) in [
@@ -306,9 +315,9 @@ pub(super) fn vertical_navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
                     ui.allocate_exact_size(egui::vec2(ui.available_width(), 38.0), Sense::click());
                 if selected || response.hovered() {
                     let fill = if selected {
-                        paint.selection(Color32::from_rgb(222, 236, 246))
+                        paint.selection(ten.nav_selected)
                     } else {
-                        paint.hover(Color32::from_rgb(236, 240, 243))
+                        paint.hover(ten.nav_hover)
                     };
                     ui.painter().rect_filled(rect, 1.0, fill);
                 }
@@ -325,11 +334,18 @@ pub(super) fn vertical_navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
                     title,
                     FontId::proportional(14.0),
                     if selected && paint.selection.is_some() {
-                        readable_text(paint.selection(Color32::from_rgb(222, 236, 246)))
+                        readable_text(paint.selection(ten.nav_selected))
                     } else if response.hovered() && paint.hover.is_some() {
-                        readable_text(paint.hover(Color32::from_rgb(236, 240, 243)))
+                        readable_text(paint.hover(ten.nav_hover))
                     } else {
-                        paint.on_control(Color32::WHITE, Color32::from_rgb(30, 35, 43))
+                        paint.on_control(
+                            ten.nav_side,
+                            if paint.dark {
+                                ten.ink
+                            } else {
+                                Color32::from_rgb(30, 35, 43)
+                            },
+                        )
                     },
                 );
                 if response.has_focus() {
@@ -362,10 +378,12 @@ pub(super) fn vertical_navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
 pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
     let xp = is_xp(app);
     let paint = ComponentPaint::from_settings(&app.settings);
+    let ten = paint.ten();
+    let ink = if paint.dark { ten.ink } else { Color32::BLACK };
     let color = if xp {
         Color32::from_rgb(236, 233, 216)
     } else {
-        Color32::WHITE
+        ten.bar
     };
     let count = app.snapshot.as_ref().map_or(0, |s| s.processes.len());
     let cpu = app.snapshot.as_ref().map_or(0.0, |s| s.cpu_percent);
@@ -383,15 +401,14 @@ pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
         )
         .show(ctx, |ui| {
             if paint.control.is_some() || ThemeStyle::from_settings(&app.settings).dark {
-                ui.visuals_mut().override_text_color =
-                    Some(paint.on_control(color, Color32::BLACK));
+                ui.visuals_mut().override_text_color = Some(paint.on_control(color, ink));
             }
             subtle_separator(
                 ui,
                 paint.border(if xp {
                     Color32::from_rgb(163, 159, 144)
                 } else {
-                    Color32::from_rgb(221, 221, 221)
+                    ten.border
                 }),
             );
             ui.horizontal(|ui| {

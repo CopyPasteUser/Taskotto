@@ -36,6 +36,7 @@ pub(in crate::ui) struct SystemPages {
 
 pub(super) fn app_history(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let paint = ComponentPaint::from_settings(&app.settings);
+    let ten = paint.ten();
     ui.heading(RichText::new("App history").size(24.0));
     ui.label(
         RichText::new(
@@ -79,9 +80,13 @@ pub(super) fn app_history(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 ui.horizontal(|ui| {
                     let (rect, response) =
                         ui.allocate_exact_size(egui::vec2(270.0, 24.0), Sense::click());
-                    let base = Color32::WHITE;
+                    let base = ten.table;
                     let row_fill = if response.hovered() {
-                        paint.hover(Color32::from_rgb(226, 241, 252))
+                        paint.hover(if paint.dark {
+                            ten.hover
+                        } else {
+                            Color32::from_rgb(226, 241, 252)
+                        })
                     } else {
                         paint.table(base)
                     };
@@ -94,7 +99,11 @@ pub(super) fn app_history(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                         if paint.table.is_some() || (response.hovered() && paint.hover.is_some()) {
                             crate::theme::readable_text(row_fill)
                         } else {
-                            Color32::from_rgb(35, 35, 35)
+                            if paint.dark {
+                                ten.ink
+                            } else {
+                                Color32::from_rgb(35, 35, 35)
+                            }
                         },
                     );
                     if response.on_hover_text(&p.command).clicked() {

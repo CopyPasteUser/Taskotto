@@ -189,6 +189,28 @@ impl ComponentColors {
     }
 }
 
+/// Light/dark request of a RicePack (`appearance.mode`). `Auto` follows the
+/// desktop through `RICEBOWL_COLOR_SCHEME=prefer-dark` and is light otherwise.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColorMode {
+    Light,
+    Dark,
+    #[default]
+    Auto,
+}
+
+impl ColorMode {
+    /// Pure resolver so the environment lookup stays testable.
+    pub fn resolve(self, scheme_env: Option<&str>) -> bool {
+        match self {
+            Self::Light => false,
+            Self::Dark => true,
+            Self::Auto => scheme_env.is_some_and(|v| v.trim().eq_ignore_ascii_case("prefer-dark")),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Settings {
@@ -224,6 +246,9 @@ pub struct Settings {
     #[serde(skip)]
     pub(crate) custom_layout: Option<crate::layout::LayoutSpec>,
     /// Session-only RiceBowl/CLI override; never replace the user's saved theme.
+    /// Session-only RicePack light/dark request; never saved over preferences.
+    #[serde(skip)]
+    pub color_mode: ColorMode,
     #[serde(skip)]
     pub launch_theme_original: Option<Theme>,
     /// RicePack design overrides are transient and must not overwrite the user's config.
@@ -248,6 +273,15 @@ pub(crate) struct AppearanceBackup {
     table_row_height: Option<f32>,
     components: ComponentColors,
     custom_layout: Option<crate::layout::LayoutSpec>,
+    color_mode: ColorMode,
+}
+
+impl Settings {
+    /// Whether the desktop asks for a dark scheme (RicePack mode, then env).
+    pub fn prefers_dark(&self) -> bool {
+        self.color_mode
+            .resolve(std::env::var("RICEBOWL_COLOR_SCHEME").ok().as_deref())
+    }
 }
 
 impl Default for Settings {
@@ -276,6 +310,7 @@ impl Default for Settings {
             components: ComponentColors::default(),
             startup_ricepack: None,
             custom_layout: None,
+            color_mode: ColorMode::Auto,
             launch_theme_original: None,
             launch_ricepack_original: None,
             launch_ricepack_name: None,
@@ -311,6 +346,7 @@ impl Settings {
                 table_row_height: self.table_row_height,
                 components: self.components.clone(),
                 custom_layout: self.custom_layout.clone(),
+                color_mode: self.color_mode,
             }));
         }
         self.launch_ricepack_name = Some(name.to_owned());
@@ -333,6 +369,7 @@ impl Settings {
             self.table_row_height = original.table_row_height;
             self.components.clone_from(&original.components);
             self.custom_layout.clone_from(&original.custom_layout);
+            self.color_mode = original.color_mode;
         }
     }
 

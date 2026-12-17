@@ -12,6 +12,8 @@ fn owned_rows(rows: Vec<ProcessRow>, uid: u32) -> Vec<ProcessRow> {
 
 pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let paint = ComponentPaint::from_settings(&app.settings);
+    let ten = paint.ten();
+    let ink = if paint.dark { ten.ink } else { Color32::BLACK };
     ui.label(
         RichText::new("Applications · current user's Linux processes (not a window list)")
             .small()
@@ -26,25 +28,44 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let rows = owned_rows(app.processes(), app.my_uid);
     let frame_height = (ui.available_height() - 48.0).max(100.0);
     egui::Frame::new()
-        .fill(paint.table(Color32::WHITE))
+        .fill(paint.table(ten.table))
         .stroke(Stroke::new(
             1.0_f32,
-            paint.border(Color32::from_rgb(138, 137, 124)),
+            paint.border(if paint.dark {
+                ten.border
+            } else {
+                Color32::from_rgb(138, 137, 124)
+            }),
         ))
         .show(ui, |ui| {
             ui.set_min_height(frame_height);
             let (header, _) =
                 ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), Sense::hover());
-            ui.painter()
-                .rect_filled(header, 0.0, paint.control(Color32::from_rgb(245, 244, 234)));
+            ui.painter().rect_filled(
+                header,
+                0.0,
+                paint.control(if paint.dark {
+                    ten.section
+                } else {
+                    Color32::from_rgb(245, 244, 234)
+                }),
+            );
             ui.painter().text(
                 header.left_center() + egui::vec2(9.0, 0.0),
                 egui::Align2::LEFT_CENTER,
                 "Task",
                 egui::FontId::proportional(12.0),
                 paint.on_control(
-                    Color32::from_rgb(245, 244, 234),
-                    Color32::from_rgb(35, 35, 35),
+                    if paint.dark {
+                        ten.section
+                    } else {
+                        Color32::from_rgb(245, 244, 234)
+                    },
+                    if paint.dark {
+                        ten.section_ink
+                    } else {
+                        Color32::from_rgb(35, 35, 35)
+                    },
                 ),
             );
             ui.painter().text(
@@ -53,14 +74,22 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 "Status",
                 egui::FontId::proportional(12.0),
                 paint.on_control(
-                    Color32::from_rgb(245, 244, 234),
-                    Color32::from_rgb(35, 35, 35),
+                    if paint.dark {
+                        ten.section
+                    } else {
+                        Color32::from_rgb(245, 244, 234)
+                    },
+                    if paint.dark {
+                        ten.section_ink
+                    } else {
+                        Color32::from_rgb(35, 35, 35)
+                    },
                 ),
             );
             ui.separator();
             if rows.is_empty() {
                 ui.colored_label(
-                    paint.on_table(Color32::BLACK),
+                    paint.on_table(ink),
                     "No current-user processes match the filter.",
                 );
             } else {
@@ -76,11 +105,19 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                                 let (rect, response) =
                                     ui.allocate_exact_size(egui::vec2(width, 23.0), Sense::click());
                                 let background = if selected {
-                                    paint.selection(Color32::from_rgb(49, 95, 162))
+                                    paint.selection(if paint.dark {
+                                        ten.selected
+                                    } else {
+                                        Color32::from_rgb(49, 95, 162)
+                                    })
                                 } else if response.hovered() {
-                                    paint.hover(Color32::from_rgb(226, 233, 244))
+                                    paint.hover(if paint.dark {
+                                        ten.hover
+                                    } else {
+                                        Color32::from_rgb(226, 233, 244)
+                                    })
                                 } else {
-                                    paint.table(Color32::WHITE)
+                                    paint.table(ten.table)
                                 };
                                 ui.painter().rect_filled(rect, 0.0, background);
                                 ui.painter().text(
@@ -96,7 +133,7 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                                     } else if selected {
                                         Color32::WHITE
                                     } else {
-                                        Color32::BLACK
+                                        ink
                                     },
                                 );
                                 if response.clicked() {
@@ -106,10 +143,7 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                                     app.selected = Some((p.pid, p.start_ticks));
                                     app.page = Page::Details;
                                 }
-                                ui.colored_label(
-                                    paint.on_table(Color32::BLACK),
-                                    state_name(p.state),
-                                );
+                                ui.colored_label(paint.on_table(ink), state_name(p.state));
                             });
                         }
                     });

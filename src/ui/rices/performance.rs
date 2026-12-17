@@ -192,16 +192,17 @@ fn metric_tile(
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), Sense::click());
     let selected = app.performance_focus == focus;
     let paint = ComponentPaint::from_settings(&app.settings);
-    let default_selected = Color32::from_rgb(234, 244, 251);
+    let ten = paint.ten();
+    let default_selected = ten.tile_selected;
     let ink = if selected {
-        paint.on_selection(default_selected, Color32::from_rgb(37, 37, 37))
+        paint.on_selection(default_selected, ten.ink)
     } else {
-        paint.on_table(Color32::from_rgb(37, 37, 37))
+        paint.on_table(ten.ink)
     };
     let detail_ink = if (selected && paint.selection.is_some()) || paint.table.is_some() {
         ink
     } else {
-        Color32::from_rgb(91, 91, 91)
+        ten.ink_muted
     };
     ui.painter().rect_filled(
         rect,
@@ -209,7 +210,7 @@ fn metric_tile(
         if selected {
             paint.selection(default_selected)
         } else {
-            paint.table(Color32::WHITE)
+            paint.table(ten.table)
         },
     );
     ui.painter().rect_stroke(
@@ -220,7 +221,7 @@ fn metric_tile(
             if selected {
                 color
             } else {
-                paint.border(Color32::from_rgb(219, 219, 219))
+                paint.border(ten.border)
             },
         ),
         StrokeKind::Inside,
@@ -304,8 +305,8 @@ fn focused_chart(app: &TaskottoApp, ui: &mut egui::Ui) {
     let rect = graph_rect(
         ui,
         260.0 * app.settings.chart_scale,
-        paint.table(Color32::from_rgb(252, 254, 255)),
-        paint.border(Color32::from_rgb(197, 222, 237)),
+        paint.table(paint.ten().chart_fill),
+        paint.border(paint.ten().chart_grid),
     );
     let second = match focus {
         PerformanceFocus::Disk => Some(&app.history.disk_write),

@@ -2,7 +2,9 @@
 //!
 //! RiceBowl and generative tools can select an existing client layout and
 //! override its supported tokens without loading executable code or assets.
-use crate::config::{ComponentColors, Density, LayoutMode, Settings, Theme, is_hex_color};
+use crate::config::{
+    ColorMode, ComponentColors, Density, LayoutMode, Settings, Theme, is_hex_color,
+};
 use crate::layout::LayoutSpec;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -131,6 +133,9 @@ pub struct Appearance {
     pub chart_scale: Option<f32>,
     pub corner_radius: Option<u8>,
     pub row_height: Option<f32>,
+    /// "light", "dark" or "auto" (follow RICEBOWL_COLOR_SCHEME). Only the
+    /// Windows 10 and macOS looks have a dark variant.
+    pub mode: Option<ColorMode>,
 }
 
 impl RicePack {
@@ -150,6 +155,7 @@ impl RicePack {
                 chart_scale: Some(settings.chart_scale),
                 corner_radius: settings.corner_radius,
                 row_height: settings.table_row_height,
+                mode: (settings.color_mode != ColorMode::Auto).then_some(settings.color_mode),
             },
             components: settings.components.clone(),
             layout: settings.custom_layout.clone(),
@@ -290,6 +296,9 @@ impl RicePack {
         }
         if let Some(value) = appearance.row_height {
             settings.table_row_height = Some(value);
+        }
+        if let Some(value) = appearance.mode {
+            settings.color_mode = value;
         }
         settings.components.overlay(&self.components);
         settings.custom_layout = self.layout.clone();
@@ -483,5 +492,55 @@ mod tests {
         assert_eq!(restored.accent_hex, settings.accent_hex);
         assert_eq!(restored.chart_scale, settings.chart_scale);
         assert_eq!(restored.components, settings.components);
+    }
+
+    const MODE_PACK: &str = "format_version = 1\nname = \"Dark Ten\"\nbase_theme = \"windows10\"\n[appearance]\nmode = \"dark\"\n";
+
+    #[test]
+    fn appearance_mode_parses_and_rejects_unknown_values() {
+        for (value, expected) in [
+            ("light", ColorMode::Light),
+            ("dark", ColorMode::Dark),
+            ("auto", ColorMode::Auto),
+        ] {
+            let source = MODE_PACK.replace("\"dark\"\n", &format!("\"{value}\"\n"));
+            let pack = RicePack::from_toml(&source).expect(value);
+            assert_eq!(pack.appearance.mode, Some(expected));
+        }
+        assert!(
+            RicePack::from_toml(&MODE_PACK.replace("mode = \"dark\"", "mode = \"night\"")).is_err()
+        );
+        assert!(RicePack::from_toml(&MODE_PACK.replace("mode = \"dark\"", "mode = true")).is_err());
+        let missing = MODE_PACK.replace("mode = \"dark\"\n", "");
+        assert_eq!(RicePack::from_toml(&missing).unwrap().appearance.mode, None);
+    }
+
+    #[test]
+    fn appearance_mode_is_session_only_and_reset_by_reload() {
+        let dark = RicePack::from_toml(MODE_PACK).unwrap();
+        let plain = RicePack::from_toml(&MODE_PACK.replace("mode = \"dark\"\n", "")).unwrap();
+        let mut settings = Settings::default();
+        assert_eq!(settings.color_mode, ColorMode::Auto);
+        dark.apply(&mut settings);
+        assert_eq!(settings.color_mode, ColorMode::Dark);
+        assert!(settings.prefers_dark());
+        // The user's saved preferences never contain the session mode.
+        assert!(!toml::to_string(&settings).unwrap().contains("dark"));
+        // A live reload resets and applies the changed pack without restart.
+        settings.reset_ricepack_appearance();
+        plain.apply(&mut settings);
+        assert_eq!(settings.color_mode, ColorMode::Auto);
+        let light = RicePack::from_toml(&MODE_PACK.replace("dark", "light")).unwrap();
+        settings.reset_ricepack_appearance();
+        light.apply(&mut settings);
+        assert!(!settings.prefers_dark());
+        // The exported design keeps the explicit mode and roundtrips.
+        let exported = RicePack::from_settings(&settings);
+        assert_eq!(exported.appearance.mode, Some(ColorMode::Light));
+        let encoded = toml::to_string_pretty(&exported).unwrap();
+        assert_eq!(
+            RicePack::from_toml(&encoded).unwrap().appearance.mode,
+            Some(ColorMode::Light)
+        );
     }
 }
