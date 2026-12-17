@@ -1697,7 +1697,9 @@ impl TaskottoApp {
                 egui::ComboBox::from_id_salt("theme-choice")
                     .selected_text(self.settings.theme.label())
                     .show_ui(ui, |ui| {
-                        for theme in Theme::ALL {
+                        let current = self.settings.theme;
+                        let hidden_current = (!Theme::OFFERED.contains(&current)).then_some(current);
+                        for theme in Theme::OFFERED.into_iter().chain(hidden_current) {
                             if ui.selectable_value(&mut self.settings.theme, theme, theme.label()).changed() {
                                 self.settings.launch_theme_original = None;
                                 if self.settings.theme == Theme::Windows98 {

@@ -20,6 +20,10 @@ pub enum Theme {
 }
 
 impl Theme {
+    /// Offered in the picker: the released rices (RiceBowl Phase 2U) and the
+    /// neutral System look. The others stay supported but hidden.
+    pub const OFFERED: [Self; 4] = [Self::System, Self::XpLuna, Self::Windows10, Self::Macos];
+
     pub const ALL: [Self; 8] = [
         Self::System,
         Self::Windows98,
@@ -734,5 +738,21 @@ mod tests {
         fs::remove_file(&path).unwrap();
         fs::remove_file(backups[0].path()).unwrap();
         fs::remove_dir(&test_dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod offered_tests {
+    use super::Theme;
+
+    #[test]
+    fn only_released_rices_are_offered_and_all_remain_known() {
+        assert_eq!(
+            Theme::OFFERED,
+            [Theme::System, Theme::XpLuna, Theme::Windows10, Theme::Macos]
+        );
+        for theme in Theme::OFFERED {
+            assert!(Theme::ALL.contains(&theme));
+        }
     }
 }
