@@ -472,7 +472,7 @@ fn generate_headless_ui_screenshots() {
             let output = ctx.run(input.clone(), |ctx| {
                 app.draw_contents(ctx);
             });
-            if page == Page::Services && frame == 0 {
+            if matches!(page, Page::Services | Page::Users) && frame == 0 {
                 // The real systemctl query runs asynchronously; give the test
                 // capture a bounded opportunity to show its actual result or
                 // permission/error state instead of the initial spinner.

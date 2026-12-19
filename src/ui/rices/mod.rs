@@ -192,6 +192,9 @@ pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 }
 
 pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    if win10::modern(app) {
+        return win10::users(app, ui);
+    }
     if app.settings.theme == Theme::Windows7 {
         return seven::users(app, ui);
     }
@@ -213,14 +216,23 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 }
 
 pub(super) fn app_history(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    if win10::modern(app) {
+        return win10::app_history(app, ui);
+    }
     system::app_history(app, ui);
 }
 
 pub(super) fn startup(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    if win10::modern(app) {
+        return win10::startup(app, ui);
+    }
     system::startup(app, ui);
 }
 
 pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    if win10::modern(app) {
+        return win10::services(app, ui);
+    }
     if app.settings.theme == Theme::Windows7 {
         return seven::services(app, ui);
     }

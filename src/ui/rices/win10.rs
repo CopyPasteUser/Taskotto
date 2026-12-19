@@ -566,6 +566,7 @@ fn fewer(app: &TaskottoApp) -> bool {
 /// Loads the Segoe UI stand-in while this look is active and restores the
 /// built-in fonts when another look is selected. Called every frame; cheap.
 pub(super) fn sync(app: &mut TaskottoApp, ctx: &egui::Context) {
+    track_usage(app, ctx);
     let wants_font = modern(app);
     let font_active = state(ctx, |s| s.font_active);
     if wants_font && !font_active {
@@ -1032,6 +1033,9 @@ pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                 }
                 if response.clicked() {
                     toggle_fewer(app, ctx);
+                }
+                if !fewer_mode {
+                    page_bar_extras(app, ctx, ui, &pal);
                 }
                 if end_task_page || fewer_mode {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2458,28 +2462,32 @@ fn plot(
         Color32::from_rgb(251, 253, 255)
     };
     painter.rect_filled(rect, 0.0, pal.paint.table(bg));
-    let grid = if pal.dark {
-        pal.ten.chart_grid
-    } else {
-        blend(color, Color32::WHITE, 0.82)
+    // Grid cells are a tint of the line color, painted over the fill so they
+    // stay visible even at 100% usage.
+    let draw_grid = || {
+        let grid = if pal.dark {
+            blend(color, Color32::BLACK, 0.45)
+        } else {
+            blend(color, Color32::WHITE, 0.62)
+        };
+        let cell = rect.height() / grid_rows as f32;
+        let grid_stroke = Stroke::new(1.0_f32, pal.paint.border(grid));
+        for row in 1..grid_rows {
+            let y = rect.top() + cell * row as f32;
+            painter.line_segment(
+                [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+                grid_stroke,
+            );
+        }
+        let mut x = rect.left() + cell;
+        while x < rect.right() {
+            painter.line_segment(
+                [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
+                grid_stroke,
+            );
+            x += cell;
+        }
     };
-    let cell = rect.height() / grid_rows as f32;
-    let grid_stroke = Stroke::new(1.0_f32, pal.paint.border(grid));
-    for row in 1..grid_rows {
-        let y = rect.top() + cell * row as f32;
-        painter.line_segment(
-            [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
-            grid_stroke,
-        );
-    }
-    let mut x = rect.left() + cell;
-    while x < rect.right() {
-        painter.line_segment(
-            [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
-            grid_stroke,
-        );
-        x += cell;
-    }
     let clip = painter.with_clip_rect(rect);
     let max = if max.is_finite() && max > 0.0 {
         max
@@ -2487,6 +2495,7 @@ fn plot(
         1.0
     };
     let step = rect.width() / (samples.max(2) - 1) as f32;
+    let mut grid_drawn = false;
     for series in series {
         let n = series.values.len().min(samples);
         if n == 0 {
@@ -2523,6 +2532,10 @@ fn plot(
             }
             clip.add(egui::Shape::mesh(mesh));
         }
+        if !grid_drawn {
+            draw_grid();
+            grid_drawn = true;
+        }
         let stroke = Stroke::new(1.25_f32, series.color);
         if series.dashed {
             for shape in egui::Shape::dashed_line(&points, stroke, 4.0, 3.0) {
@@ -2531,6 +2544,9 @@ fn plot(
         } else {
             clip.add(egui::Shape::line(points, stroke));
         }
+    }
+    if !grid_drawn {
+        draw_grid();
     }
     painter.rect_stroke(rect, 0.0, Stroke::new(1.0_f32, color), StrokeKind::Inside);
 }
@@ -3225,6 +3241,1452 @@ fn detail_pane(app: &mut TaskottoApp, ui: &mut egui::Ui, pal: &Pal, samples: usi
 // Tests
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// App history, Startup, Users and Services tabs.
+// ---------------------------------------------------------------------------
+
+use std::{
+    process::Command as SystemCommand,
+    sync::{Arc, Mutex},
+    thread,
+};
+
+/// Largest amount of command output read from systemctl or loginctl.
+const COMMAND_OUTPUT_LIMIT: usize = 2 * 1024 * 1024;
+const SERVICE_LIMIT: usize = 2000;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct StartupItem {
+    /// File name such as `foo.desktop`.
+    id: String,
+    name: String,
+    publisher: String,
+    command: String,
+    disabled: bool,
+    /// Defined in `~/.config/autostart` (true) or only in a system directory.
+    user: bool,
+    path: PathBuf,
+}
+
+/// Result of parsing one autostart desktop file. The name stays optional so a
+/// user override without `Name=` can inherit it from the system file.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ParsedStartup {
+    name: Option<String>,
+    publisher: Option<String>,
+    command: String,
+    disabled: bool,
+}
+
+fn parse_startup_entry(text: &str) -> Option<ParsedStartup> {
+    let mut inside = false;
+    let mut found = false;
+    let mut parsed = ParsedStartup::default();
+    let mut enabled = true;
+    let mut hidden = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') && line.ends_with(']') {
+            inside = line == "[Desktop Entry]";
+            found |= inside;
+            continue;
+        }
+        if !inside || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let value = value.trim();
+        match key.trim() {
+            "Name" if !value.is_empty() => parsed.name = Some(value.to_owned()),
+            "Exec" => parsed.command = value.to_owned(),
+            "Hidden" => hidden = value.eq_ignore_ascii_case("true"),
+            "X-GNOME-Autostart-enabled" => enabled = !value.eq_ignore_ascii_case("false"),
+            "X-Publisher" | "X-AppStream-Vendor" | "Vendor"
+                if !value.is_empty() && parsed.publisher.is_none() =>
+            {
+                parsed.publisher = Some(value.to_owned());
+            }
+            _ => {}
+        }
+    }
+    parsed.disabled = hidden || !enabled;
+    found.then_some(parsed)
+}
+
+fn startup_dirs() -> Vec<(PathBuf, bool)> {
+    let user = env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")));
+    let mut dirs = Vec::new();
+    if let Some(user) = user {
+        dirs.push((user.join("autostart"), true));
+    }
+    let system = env::var("XDG_CONFIG_DIRS")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "/etc/xdg".into());
+    for path in system.split(':').map(Path::new).filter(|p| p.is_absolute()) {
+        dirs.push((path.join("autostart"), false));
+    }
+    dirs
+}
+
+fn user_autostart_dir() -> Option<PathBuf> {
+    startup_dirs()
+        .into_iter()
+        .find(|(_, user)| *user)
+        .map(|(dir, _)| dir)
+}
+
+/// Reads every autostart directory. The first file with a given name wins
+/// (user before system), as the XDG autostart specification requires.
+fn load_startup(dirs: &[(PathBuf, bool)]) -> (Vec<StartupItem>, Vec<String>) {
+    let mut items: Vec<(StartupItem, bool)> = Vec::new();
+    let mut slot: HashMap<String, usize> = HashMap::new();
+    let mut warnings = Vec::new();
+    for (dir, user) in dirs {
+        let files = match fs::read_dir(dir) {
+            Ok(files) => files,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(err) => {
+                warnings.push(format!("Cannot read {}: {err}", dir.display()));
+                continue;
+            }
+        };
+        for file in files.take(2048).flatten() {
+            let path = file.path();
+            let Some(id) = path.file_name().and_then(|n| n.to_str()).map(str::to_owned) else {
+                continue;
+            };
+            if !id.ends_with(".desktop") {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(&path) else {
+                warnings.push(format!("Cannot read {}", path.display()));
+                continue;
+            };
+            let Some(parsed) = parse_startup_entry(&text) else {
+                continue;
+            };
+            if let Some(&index) = slot.get(&id) {
+                // A user override that only toggles Hidden inherits the
+                // system file's display data.
+                let (existing, needs_name) = &mut items[index];
+                if *needs_name {
+                    if let Some(name) = parsed.name {
+                        existing.name = name;
+                        *needs_name = false;
+                    }
+                    if existing.command.is_empty() {
+                        existing.command = parsed.command;
+                    }
+                    if existing.publisher == "—" {
+                        existing.publisher = parsed.publisher.unwrap_or_else(|| "—".into());
+                    }
+                }
+                continue;
+            }
+            slot.insert(id.clone(), items.len());
+            let needs_name = parsed.name.is_none();
+            items.push((
+                StartupItem {
+                    name: parsed
+                        .name
+                        .unwrap_or_else(|| id.trim_end_matches(".desktop").to_owned()),
+                    publisher: parsed.publisher.unwrap_or_else(|| "—".into()),
+                    command: parsed.command,
+                    disabled: parsed.disabled,
+                    user: *user,
+                    path,
+                    id,
+                },
+                needs_name,
+            ));
+        }
+    }
+    let mut items: Vec<StartupItem> = items.into_iter().map(|(item, _)| item).collect();
+    items.sort_by_key(|item| item.name.to_lowercase());
+    (items, warnings)
+}
+
+/// Rewrites the `[Desktop Entry]` group so the entry is enabled or disabled.
+/// Only the Hidden and X-GNOME-Autostart-enabled keys change.
+fn apply_startup_enabled(text: &str, enabled: bool) -> String {
+    let flags = if enabled {
+        ["Hidden=false", "X-GNOME-Autostart-enabled=true"]
+    } else {
+        ["Hidden=true", "X-GNOME-Autostart-enabled=false"]
+    };
+    let mut out = String::with_capacity(text.len() + 64);
+    let mut inside = false;
+    let mut seen_header = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            inside = trimmed == "[Desktop Entry]";
+            out.push_str(line);
+            out.push('\n');
+            if inside && !seen_header {
+                seen_header = true;
+                for flag in flags {
+                    out.push_str(flag);
+                    out.push('\n');
+                }
+            }
+            continue;
+        }
+        if inside {
+            let key = trimmed.split_once('=').map(|(k, _)| k.trim());
+            if matches!(key, Some("Hidden" | "X-GNOME-Autostart-enabled")) {
+                continue;
+            }
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    if !seen_header {
+        let mut fresh = String::from("[Desktop Entry]\nType=Application\n");
+        for flag in flags {
+            fresh.push_str(flag);
+            fresh.push('\n');
+        }
+        fresh.push_str(&out);
+        return fresh;
+    }
+    out
+}
+
+/// Writes the per-user override. System files are only read, never edited.
+fn write_startup_override(
+    user_dir: &Path,
+    id: &str,
+    source: &Path,
+    enabled: bool,
+) -> std::io::Result<()> {
+    let valid =
+        id.ends_with(".desktop") && !id.contains('/') && !id.contains("..") && !id.contains('\0');
+    if !valid {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "invalid autostart file name",
+        ));
+    }
+    let target = user_dir.join(id);
+    let base = fs::read_to_string(&target).or_else(|_| fs::read_to_string(source))?;
+    let text = apply_startup_enabled(&base, enabled);
+    fs::create_dir_all(user_dir)?;
+    let temp = user_dir.join(format!(".{id}.taskotto-tmp"));
+    fs::write(&temp, text)?;
+    fs::rename(&temp, &target)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ServiceRow {
+    name: String,
+    pid: Option<u32>,
+    description: String,
+    status: &'static str,
+    group: &'static str,
+}
+
+fn service_status(active: &str, sub: &str) -> &'static str {
+    if sub == "running" {
+        "Running"
+    } else if active == "failed" {
+        "Failed"
+    } else {
+        "Stopped"
+    }
+}
+
+fn parse_service_list(text: &str, group: &'static str) -> Vec<ServiceRow> {
+    text.lines()
+        .filter_map(|line| {
+            let line = line.trim().trim_start_matches(['●', '*', '○', '×']).trim();
+            let mut fields = line.split_whitespace();
+            let unit = fields.next()?;
+            let name = unit.strip_suffix(".service")?;
+            let load = fields.next()?;
+            let active = fields.next()?;
+            let sub = fields.next()?;
+            if load == "not-found" {
+                return None;
+            }
+            Some(ServiceRow {
+                name: name.to_owned(),
+                pid: None,
+                description: fields.collect::<Vec<_>>().join(" "),
+                status: service_status(active, sub),
+                group,
+            })
+        })
+        .take(SERVICE_LIMIT)
+        .collect()
+}
+
+/// Parses `systemctl show --property=Id,MainPID` blocks into unit -> PID.
+fn parse_main_pids(text: &str) -> HashMap<String, u32> {
+    let mut map = HashMap::new();
+    let mut id = None;
+    let mut pid = 0_u32;
+    let mut flush = |id: &mut Option<String>, pid: &mut u32| {
+        if let Some(id) = id.take() {
+            if *pid > 0 {
+                map.insert(id, *pid);
+            }
+        }
+        *pid = 0;
+    };
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            flush(&mut id, &mut pid);
+        } else if let Some(value) = line.strip_prefix("Id=") {
+            id = Some(value.trim().to_owned());
+        } else if let Some(value) = line.strip_prefix("MainPID=") {
+            pid = value.trim().parse().unwrap_or(0);
+        }
+    }
+    flush(&mut id, &mut pid);
+    map
+}
+
+fn run_bounded(command: &str, args: &[&str]) -> Result<String, String> {
+    let output = SystemCommand::new(command)
+        .args(args)
+        .output()
+        .map_err(|err| format!("Cannot run {command}: {err}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(stderr.trim().chars().take(200).collect());
+    }
+    let mut bytes = output.stdout;
+    bytes.truncate(COMMAND_OUTPUT_LIMIT);
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn query_services() -> Result<Vec<ServiceRow>, String> {
+    let mut rows = Vec::new();
+    let mut errors = Vec::new();
+    for (scope, group) in [(None, "system"), (Some("--user"), "user")] {
+        let mut list = vec![
+            "list-units",
+            "--type=service",
+            "--all",
+            "--plain",
+            "--no-legend",
+            "--no-pager",
+        ];
+        let mut show = vec!["show", "--property=Id,MainPID", "--no-pager"];
+        if let Some(flag) = scope {
+            list.insert(0, flag);
+            show.insert(0, flag);
+        }
+        show.push("*.service");
+        match run_bounded("systemctl", &list) {
+            Ok(text) => {
+                let mut found = parse_service_list(&text, group);
+                if let Ok(show_text) = run_bounded("systemctl", &show) {
+                    let pids = parse_main_pids(&show_text);
+                    for row in &mut found {
+                        row.pid = pids.get(&format!("{}.service", row.name)).copied();
+                    }
+                }
+                rows.extend(found);
+            }
+            Err(err) => errors.push(format!("{group}: {err}")),
+        }
+    }
+    if rows.is_empty() && !errors.is_empty() {
+        return Err(errors.join("; "));
+    }
+    rows.sort_by_key(|row| (row.name.to_lowercase(), row.group));
+    rows.truncate(SERVICE_LIMIT);
+    Ok(rows)
+}
+
+/// `loginctl list-users` lines: `UID USER LINGER STATE`.
+fn parse_login_users(text: &str) -> Vec<(u32, String, String)> {
+    text.lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let uid = fields.next()?.parse().ok()?;
+            let name = fields.next()?.to_owned();
+            let state = fields.nth(1).unwrap_or("").to_owned();
+            Some((uid, name, state))
+        })
+        .collect()
+}
+
+fn capitalize(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
+/// CPU time per application accumulated from live samples.
+#[derive(Default)]
+struct UsageHistory {
+    seen: HashMap<(i32, u64), u64>,
+    apps: HashMap<String, u64>,
+    started: Option<std::time::Instant>,
+    snapshot_identity: usize,
+}
+
+impl UsageHistory {
+    /// Adds the CPU ticks every process of `uid` used since the previous
+    /// sample. Processes already running at the first sample start at zero.
+    fn record(&mut self, processes: &[Process], index: &AppIndex, uid: u32) {
+        let first = self.started.is_none();
+        self.started.get_or_insert_with(std::time::Instant::now);
+        let mut alive = HashSet::new();
+        for p in processes.iter().filter(|p| p.user_id == uid) {
+            let key = (p.pid, p.start_ticks);
+            alive.insert(key);
+            let delta = match self.seen.insert(key, p.total_ticks) {
+                Some(previous) => p.total_ticks.saturating_sub(previous),
+                None if first => 0,
+                None => p.total_ticks,
+            };
+            let name = index
+                .lookup(p)
+                .map(|i| index.name(i).to_owned())
+                .unwrap_or_else(|| p.name.clone());
+            *self.apps.entry(name).or_insert(0) += delta;
+        }
+        self.seen.retain(|key, _| alive.contains(key));
+    }
+}
+
+enum Load<T> {
+    Idle,
+    Loading,
+    Done(T),
+}
+
+impl<T> Default for Load<T> {
+    fn default() -> Self {
+        Self::Idle
+    }
+}
+
+#[derive(Default)]
+struct TabData {
+    history: UsageHistory,
+    history_selected: Option<String>,
+    startup: Option<(Vec<StartupItem>, Vec<String>)>,
+    startup_selected: Option<String>,
+    startup_message: Option<String>,
+    services: Load<Result<Vec<ServiceRow>, String>>,
+    services_selected: Option<String>,
+    users: Load<Result<Vec<(u32, String, String)>, String>>,
+    users_selected: Option<String>,
+    open_users: HashSet<u32>,
+    users_init: bool,
+}
+
+type SharedTabs = Arc<Mutex<TabData>>;
+
+fn tabs(ctx: &egui::Context) -> SharedTabs {
+    ctx.data_mut(|data| {
+        data.get_temp_mut_or_insert_with::<SharedTabs>(egui::Id::new("win10-tabs"), || {
+            Arc::new(Mutex::new(TabData::default()))
+        })
+        .clone()
+    })
+}
+
+fn locked(tabs: &SharedTabs) -> std::sync::MutexGuard<'_, TabData> {
+    tabs.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Called every frame from `sync`: feeds the App history totals from each new
+/// snapshot, independent of which tab is showing.
+fn track_usage(app: &TaskottoApp, ctx: &egui::Context) {
+    let Some(snapshot) = &app.snapshot else {
+        return;
+    };
+    let identity = Arc::as_ptr(snapshot) as usize;
+    let shared = tabs(ctx);
+    let mut data = locked(&shared);
+    if data.history.snapshot_identity == identity {
+        return;
+    }
+    data.history.snapshot_identity = identity;
+    data.history
+        .record(&snapshot.processes, app_index(), app.my_uid);
+}
+
+/// Cell of a simple table row.
+struct Cell {
+    text: String,
+    right: bool,
+    fill: Option<Color32>,
+    muted: bool,
+}
+
+fn cell(text: impl Into<String>, right: bool) -> Cell {
+    Cell {
+        text: text.into(),
+        right,
+        fill: None,
+        muted: false,
+    }
+}
+
+fn column_widths(total: f32, fixed: &[f32]) -> Vec<f32> {
+    let flex_count = fixed.iter().filter(|w| **w == 0.0).count().max(1) as f32;
+    let flex = ((total - fixed.iter().sum::<f32>()) / flex_count).max(90.0);
+    fixed
+        .iter()
+        .map(|w| if *w == 0.0 { flex } else { *w })
+        .collect()
+}
+
+fn column_edges(left: f32, widths: &[f32]) -> Vec<f32> {
+    let mut edges = vec![left];
+    for w in widths {
+        edges.push(edges.last().copied().unwrap_or(left) + w);
+    }
+    edges
+}
+
+struct HeaderItem {
+    label: &'static str,
+    right: bool,
+    total: Option<String>,
+    fill: Option<Color32>,
+}
+
+fn header_item(label: &'static str, right: bool) -> HeaderItem {
+    HeaderItem {
+        label,
+        right,
+        total: None,
+        fill: None,
+    }
+}
+
+/// Column header in the Task Manager style: separators between columns and a
+/// bottom rule. With totals it is the tall variant with big numbers.
+fn paint_table_header(
+    ui: &mut egui::Ui,
+    pal: &Pal,
+    rect: Rect,
+    edges: &[f32],
+    items: &[HeaderItem],
+) {
+    let painter = ui.painter().clone();
+    painter.rect_filled(rect, 0.0, pal.table);
+    let tall = items.iter().any(|i| i.total.is_some());
+    let heat_ink = if pal.dark {
+        Color32::from_rgb(235, 235, 235)
+    } else {
+        Color32::from_rgb(77, 96, 130)
+    };
+    for (i, item) in items.iter().enumerate() {
+        let cell = Rect::from_min_max(
+            egui::pos2(edges[i], rect.top()),
+            egui::pos2(edges[i + 1], rect.bottom()),
+        );
+        if let Some(fill) = item.fill {
+            painter.rect_filled(cell, 0.0, fill);
+        }
+        if i > 0 {
+            let inset = if tall { 0.0 } else { 3.0 };
+            painter.line_segment(
+                [
+                    cell.left_top() + egui::vec2(0.0, inset),
+                    cell.left_bottom() - egui::vec2(0.0, inset),
+                ],
+                Stroke::new(1.0_f32, pal.border),
+            );
+        }
+        let x = if item.right {
+            cell.right() - 8.0
+        } else {
+            cell.left() + 8.0
+        };
+        let (label_y, align) = if tall {
+            (
+                cell.bottom() - 6.0,
+                if item.right {
+                    Align2::RIGHT_BOTTOM
+                } else {
+                    Align2::LEFT_BOTTOM
+                },
+            )
+        } else {
+            (
+                cell.center().y + 2.0,
+                if item.right {
+                    Align2::RIGHT_CENTER
+                } else {
+                    Align2::LEFT_CENTER
+                },
+            )
+        };
+        painter.with_clip_rect(cell).text(
+            egui::pos2(x, label_y),
+            align,
+            item.label,
+            font(12.0),
+            pal.ink,
+        );
+        if let Some(total) = &item.total {
+            let size = if total.len() > 6 { 13.0 } else { 20.0 };
+            painter.text(
+                egui::pos2(x, cell.bottom() - 21.0),
+                if item.right {
+                    Align2::RIGHT_BOTTOM
+                } else {
+                    Align2::LEFT_BOTTOM
+                },
+                total,
+                font(size),
+                heat_ink,
+            );
+        }
+    }
+    painter.line_segment(
+        [rect.left_bottom(), rect.right_bottom()],
+        Stroke::new(1.0_f32, pal.border),
+    );
+}
+
+struct RowStyle {
+    height: f32,
+    selected: bool,
+    /// X offset of the name text; icon and expander sit left of it.
+    text_x: f32,
+    icon_x: Option<f32>,
+    expander: Option<bool>,
+}
+
+/// Paints one table row and returns its response.
+fn paint_table_row(
+    ui: &mut egui::Ui,
+    pal: &Pal,
+    edges: &[f32],
+    style: &RowStyle,
+    cells: Vec<Cell>,
+    label: &str,
+) -> egui::Response {
+    let width = edges[edges.len() - 1] - edges[0];
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, style.height), Sense::click());
+    let fill = if style.selected {
+        pal.selected
+    } else if response.hovered() {
+        pal.hover
+    } else {
+        pal.table
+    };
+    let painter = ui.painter().clone();
+    painter.rect_filled(rect, 0.0, fill);
+    let ink = if (style.selected && pal.paint.selection.is_some())
+        || (response.hovered() && pal.paint.hover.is_some())
+    {
+        crate::theme::readable_text(fill)
+    } else {
+        pal.ink
+    };
+    for (i, c) in cells.iter().enumerate() {
+        let column = Rect::from_min_max(
+            egui::pos2(edges[i], rect.top()),
+            egui::pos2(edges[i + 1], rect.bottom()),
+        );
+        if let Some(tint) = c.fill {
+            let tint = if style.selected {
+                blend(tint, pal.selected, 0.5)
+            } else if response.hovered() {
+                blend(tint, pal.hover, 0.4)
+            } else {
+                tint
+            };
+            painter.rect_filled(column, 0.0, tint);
+        }
+        let (pos, align) = if c.right {
+            (
+                egui::pos2(column.right() - 8.0, column.center().y),
+                Align2::RIGHT_CENTER,
+            )
+        } else {
+            let x = if i == 0 { style.text_x } else { 8.0 };
+            (
+                egui::pos2(column.left() + x, column.center().y),
+                Align2::LEFT_CENTER,
+            )
+        };
+        painter
+            .with_clip_rect(column.shrink2(egui::vec2(2.0, 0.0)))
+            .text(
+                pos,
+                align,
+                &c.text,
+                font(12.0),
+                if c.muted { pal.muted } else { ink },
+            );
+    }
+    if let Some(open) = style.expander {
+        draw_expander(
+            &painter,
+            egui::pos2(rect.left() + 14.0, rect.center().y),
+            open,
+            ink,
+        );
+    }
+    if let Some(x) = style.icon_x {
+        let icon = Rect::from_min_size(
+            egui::pos2(rect.left() + x, rect.center().y - 6.0),
+            egui::vec2(12.0, 12.0),
+        );
+        draw_icon(&painter, icon, false, pal.accent, fill);
+    }
+    if response.has_focus() {
+        painter.rect_stroke(
+            rect.shrink(1.0),
+            0.0,
+            Stroke::new(1.0_f32, pal.accent),
+            StrokeKind::Inside,
+        );
+    }
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    response
+}
+
+/// Up/Down moves the selection through `ids`.
+fn move_selection(ui: &egui::Ui, ids: &[String], selected: &mut Option<String>) {
+    if ids.is_empty() || ui.ctx().wants_keyboard_input() {
+        return;
+    }
+    let (down, up) = ui.input(|i| {
+        (
+            i.key_pressed(egui::Key::ArrowDown),
+            i.key_pressed(egui::Key::ArrowUp),
+        )
+    });
+    if !(down || up) {
+        return;
+    }
+    let current = selected
+        .as_ref()
+        .and_then(|sel| ids.iter().position(|id| id == sel));
+    let next = match (current, down) {
+        (None, _) => 0,
+        (Some(i), true) => (i + 1).min(ids.len() - 1),
+        (Some(i), false) => i.saturating_sub(1),
+    };
+    *selected = Some(ids[next].clone());
+}
+
+fn empty_note(ui: &mut egui::Ui, pal: &Pal, text: &str) {
+    ui.add_space(20.0);
+    ui.vertical_centered(|ui| {
+        ui.colored_label(pal.muted, text);
+    });
+}
+
+fn format_cpu_time(ticks: u64) -> String {
+    let per_second = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as u64;
+    let seconds = ticks / per_second;
+    format!(
+        "{}:{:02}:{:02}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60
+    )
+}
+
+fn link_ink(pal: &Pal) -> Color32 {
+    if pal.dark {
+        Color32::from_rgb(110, 175, 240)
+    } else {
+        Color32::from_rgb(0, 102, 204)
+    }
+}
+
+pub(super) fn app_history(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    let pal = Pal::new(app);
+    let shared = tabs(ui.ctx());
+    ui.spacing_mut().item_spacing = Vec2::ZERO;
+    let (elapsed, mut rows): (u64, Vec<(String, u64)>) = {
+        let data = locked(&shared);
+        (
+            data.history.started.map_or(0, |t| t.elapsed().as_secs()),
+            data.history
+                .apps
+                .iter()
+                .map(|(name, ticks)| (name.clone(), *ticks))
+                .collect(),
+        )
+    };
+    rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let width = ui.available_width();
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.colored_label(
+            pal.ink,
+            RichText::new(format!(
+                "Resource usage since Taskotto started ({} min ago) for the current user account.",
+                elapsed / 60
+            ))
+            .size(12.0),
+        );
+    });
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(124.0, 20.0), Sense::click());
+        ui.painter().text(
+            rect.left_center(),
+            Align2::LEFT_CENTER,
+            "Delete usage history",
+            font(12.0),
+            link_ink(&pal),
+        );
+        if response.hovered() {
+            ui.painter().line_segment(
+                [
+                    egui::pos2(rect.left(), rect.center().y + 7.0),
+                    egui::pos2(rect.left() + 118.0, rect.center().y + 7.0),
+                ],
+                Stroke::new(1.0_f32, link_ink(&pal)),
+            );
+        }
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Delete usage history")
+        });
+        if response.clicked() {
+            let mut data = locked(&shared);
+            data.history.apps.clear();
+            data.history.started = Some(std::time::Instant::now());
+        }
+        ui.add_space(14.0);
+        ui.colored_label(
+            pal.muted,
+            RichText::new(
+                "Windows keeps 30 days; Linux has no such history, so only this session is shown.",
+            )
+            .size(11.0),
+        );
+    });
+    ui.add_space(8.0);
+    let widths = column_widths(width, &[0.0, 120.0, 130.0]);
+    let (header, _) = ui.allocate_exact_size(egui::vec2(width, 24.0), Sense::hover());
+    let edges = column_edges(header.left(), &widths);
+    paint_table_header(
+        ui,
+        &pal,
+        header,
+        &edges,
+        &[
+            header_item("Name", false),
+            header_item("CPU time", true),
+            header_item("Network", true),
+        ],
+    );
+    if app.snapshot.is_none() {
+        ui.add_space(12.0);
+        ui.spinner();
+        return;
+    }
+    if rows.is_empty() {
+        return empty_note(ui, &pal, "No CPU time recorded yet.");
+    }
+    let ids: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
+    let mut selected = locked(&shared).history_selected.clone();
+    move_selection(ui, &ids, &mut selected);
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .id_salt("win10-history-scroll")
+        .show_rows(ui, DETAILS_ROW_H + 4.0, rows.len(), |ui, range| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            for index in range {
+                let (name, ticks) = &rows[index];
+                let style = RowStyle {
+                    height: DETAILS_ROW_H + 4.0,
+                    selected: selected.as_deref() == Some(name.as_str()),
+                    text_x: 26.0,
+                    icon_x: Some(7.0),
+                    expander: None,
+                };
+                let mut network = cell("—", true);
+                network.muted = true;
+                let response = paint_table_row(
+                    ui,
+                    &pal,
+                    &edges,
+                    &style,
+                    vec![
+                        cell(name.clone(), false),
+                        cell(format_cpu_time(*ticks), true),
+                        network,
+                    ],
+                    name,
+                );
+                if response.clicked() {
+                    selected = Some(name.clone());
+                }
+            }
+        });
+    locked(&shared).history_selected = selected;
+}
+
+fn reload_startup(shared: &SharedTabs) {
+    let (items, warnings) = load_startup(&startup_dirs());
+    let mut data = locked(shared);
+    data.startup = Some((items, warnings));
+}
+
+pub(super) fn startup(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    let pal = Pal::new(app);
+    let shared = tabs(ui.ctx());
+    ui.spacing_mut().item_spacing = Vec2::ZERO;
+    let refresh = ui.input(|i| i.key_pressed(egui::Key::F5));
+    if locked(&shared).startup.is_none() || refresh {
+        reload_startup(&shared);
+    }
+    let (items, warnings, message, mut selected) = {
+        let data = locked(&shared);
+        let (items, warnings) = data.startup.clone().unwrap_or_default();
+        (
+            items,
+            warnings,
+            data.startup_message.clone(),
+            data.startup_selected.clone(),
+        )
+    };
+    let width = ui.available_width();
+    let widths = column_widths(width, &[0.0, 220.0, 110.0, 140.0]);
+    let (header, _) = ui.allocate_exact_size(egui::vec2(width, 24.0), Sense::hover());
+    let edges = column_edges(header.left(), &widths);
+    paint_table_header(
+        ui,
+        &pal,
+        header,
+        &edges,
+        &[
+            header_item("Name", false),
+            header_item("Publisher", false),
+            header_item("Status", false),
+            header_item("Startup impact", false),
+        ],
+    );
+    for line in warnings.iter().take(2).chain(message.iter()) {
+        ui.horizontal(|ui| {
+            ui.add_space(8.0);
+            ui.colored_label(
+                Color32::from_rgb(180, 80, 20),
+                RichText::new(line).size(11.0),
+            );
+        });
+    }
+    if items.is_empty() {
+        return empty_note(
+            ui,
+            &pal,
+            "No XDG autostart entries were found in ~/.config/autostart or /etc/xdg/autostart.",
+        );
+    }
+    let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
+    move_selection(ui, &ids, &mut selected);
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .id_salt("win10-startup-scroll")
+        .show_rows(ui, DETAILS_ROW_H + 4.0, items.len(), |ui, range| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            for index in range {
+                let item = &items[index];
+                let style = RowStyle {
+                    height: DETAILS_ROW_H + 4.0,
+                    selected: selected.as_deref() == Some(item.id.as_str()),
+                    text_x: 26.0,
+                    icon_x: Some(7.0),
+                    expander: None,
+                };
+                let mut impact = cell("Not measured", false);
+                impact.muted = true;
+                let response = paint_table_row(
+                    ui,
+                    &pal,
+                    &edges,
+                    &style,
+                    vec![
+                        cell(item.name.clone(), false),
+                        cell(item.publisher.clone(), false),
+                        cell(if item.disabled { "Disabled" } else { "Enabled" }, false),
+                        impact,
+                    ],
+                    &item.name,
+                );
+                if response.clicked() {
+                    selected = Some(item.id.clone());
+                }
+                response.on_hover_text(format!(
+                    "{}\n{}\n{}",
+                    item.command,
+                    item.path.display(),
+                    if item.user {
+                        "User entry"
+                    } else {
+                        "System entry (edits create a user override)"
+                    }
+                ));
+            }
+        });
+    locked(&shared).startup_selected = selected;
+}
+
+/// Enable or disable the selected startup entry by writing a user override.
+fn toggle_selected_startup(ctx: &egui::Context) {
+    let shared = tabs(ctx);
+    let (item, enable) = {
+        let data = locked(&shared);
+        let Some(selected) = data.startup_selected.clone() else {
+            return;
+        };
+        let Some(item) = data
+            .startup
+            .as_ref()
+            .and_then(|(items, _)| items.iter().find(|i| i.id == selected))
+            .cloned()
+        else {
+            return;
+        };
+        let enable = item.disabled;
+        (item, enable)
+    };
+    let result = match user_autostart_dir() {
+        Some(dir) => write_startup_override(&dir, &item.id, &item.path, enable),
+        None => Err(std::io::Error::other(
+            "no user config directory (HOME unset)",
+        )),
+    };
+    match result {
+        Ok(()) => {
+            reload_startup(&shared);
+            locked(&shared).startup_message = None;
+        }
+        Err(err) => {
+            locked(&shared).startup_message =
+                Some(format!("Could not update {}: {err}", item.name));
+        }
+    }
+}
+
+fn start_services_query(shared: &SharedTabs, ctx: &egui::Context) {
+    locked(shared).services = Load::Loading;
+    let shared = shared.clone();
+    let ctx = ctx.clone();
+    thread::spawn(move || {
+        let result = query_services();
+        locked(&shared).services = Load::Done(result);
+        ctx.request_repaint();
+    });
+}
+
+pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    let pal = Pal::new(app);
+    let shared = tabs(ui.ctx());
+    ui.spacing_mut().item_spacing = Vec2::ZERO;
+    let refresh = ui.input(|i| i.key_pressed(egui::Key::F5));
+    let idle = matches!(locked(&shared).services, Load::Idle);
+    if idle || (refresh && !matches!(locked(&shared).services, Load::Loading)) {
+        start_services_query(&shared, ui.ctx());
+    }
+    let width = ui.available_width();
+    let widths = column_widths(width, &[150.0, 70.0, 0.0, 90.0, 90.0]);
+    let (header, _) = ui.allocate_exact_size(egui::vec2(width, 24.0), Sense::hover());
+    let edges = column_edges(header.left(), &widths);
+    paint_table_header(
+        ui,
+        &pal,
+        header,
+        &edges,
+        &[
+            header_item("Name", false),
+            header_item("PID", true),
+            header_item("Description", false),
+            header_item("Status", false),
+            header_item("Group", false),
+        ],
+    );
+    let (rows, mut selected) = {
+        let data = locked(&shared);
+        match &data.services {
+            Load::Done(Ok(rows)) => (rows.clone(), data.services_selected.clone()),
+            Load::Done(Err(err)) => {
+                let text = format!("systemd services unavailable: {err}");
+                drop(data);
+                return empty_note(ui, &pal, &text);
+            }
+            _ => {
+                drop(data);
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(12.0);
+                    ui.spinner();
+                    ui.colored_label(pal.muted, "Reading systemd services…");
+                });
+                return;
+            }
+        }
+    };
+    if rows.is_empty() {
+        return empty_note(ui, &pal, "systemd reported no services.");
+    }
+    let key = |row: &ServiceRow| format!("{}:{}", row.group, row.name);
+    let ids: Vec<String> = rows.iter().map(key).collect();
+    move_selection(ui, &ids, &mut selected);
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .id_salt("win10-services-scroll")
+        .show_rows(ui, DETAILS_ROW_H + 4.0, rows.len(), |ui, range| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            for index in range {
+                let row = &rows[index];
+                let id = key(row);
+                let style = RowStyle {
+                    height: DETAILS_ROW_H + 4.0,
+                    selected: selected.as_deref() == Some(id.as_str()),
+                    text_x: 26.0,
+                    icon_x: Some(7.0),
+                    expander: None,
+                };
+                let response = paint_table_row(
+                    ui,
+                    &pal,
+                    &edges,
+                    &style,
+                    vec![
+                        cell(row.name.clone(), false),
+                        cell(row.pid.map(|p| p.to_string()).unwrap_or_default(), true),
+                        cell(row.description.clone(), false),
+                        cell(row.status, false),
+                        cell(row.group, false),
+                    ],
+                    &row.name,
+                );
+                if response.clicked() {
+                    selected = Some(id);
+                }
+                response.on_hover_text(format!("{}.service · {}", row.name, row.description));
+            }
+        });
+    locked(&shared).services_selected = selected;
+}
+
+fn start_users_query(shared: &SharedTabs, ctx: &egui::Context) {
+    locked(shared).users = Load::Loading;
+    let shared = shared.clone();
+    let ctx = ctx.clone();
+    thread::spawn(move || {
+        let result = run_bounded("loginctl", &["list-users", "--no-legend", "--no-pager"])
+            .map(|text| parse_login_users(&text));
+        locked(&shared).users = Load::Done(result);
+        ctx.request_repaint();
+    });
+}
+
+#[derive(Clone)]
+enum UserLine {
+    User(usize),
+    Child(usize, usize),
+}
+
+pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    let pal = Pal::new(app);
+    let shared = tabs(ui.ctx());
+    ui.spacing_mut().item_spacing = Vec2::ZERO;
+    let refresh = ui.input(|i| i.key_pressed(egui::Key::F5));
+    let idle = matches!(locked(&shared).users, Load::Idle);
+    if idle || (refresh && !matches!(locked(&shared).users, Load::Loading)) {
+        start_users_query(&shared, ui.ctx());
+    }
+    let Some(snapshot) = app.snapshot.clone() else {
+        ui.add_space(12.0);
+        ui.spinner();
+        return;
+    };
+    // Logged-in users from logind; without it only the current account.
+    let (mut logins, note) = {
+        let data = locked(&shared);
+        match &data.users {
+            Load::Done(Ok(list)) => (list.clone(), None),
+            Load::Done(Err(err)) => (
+                Vec::new(),
+                Some(format!("Session list unavailable ({err})")),
+            ),
+            _ => {
+                drop(data);
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(12.0);
+                    ui.spinner();
+                    ui.colored_label(pal.muted, "Reading signed-in users…");
+                });
+                return;
+            }
+        }
+    };
+    if !logins.iter().any(|(uid, _, _)| *uid == app.my_uid) {
+        let name = app
+            .users
+            .get(&app.my_uid)
+            .cloned()
+            .unwrap_or_else(|| app.my_uid.to_string());
+        logins.push((app.my_uid, name, String::new()));
+    }
+    let all_rows = app.processes();
+    let index = app_index();
+    struct UserBlock {
+        uid: u32,
+        name: String,
+        status: String,
+        cpu: f32,
+        memory: u64,
+        disk: u64,
+        count: usize,
+        groups: Vec<Group>,
+    }
+    let blocks: Vec<UserBlock> = logins
+        .iter()
+        .map(|(uid, name, state)| {
+            let rows: Vec<ProcessRow> = all_rows
+                .iter()
+                .filter(|r| r.process.user_id == *uid)
+                .map(|r| ProcessRow {
+                    process: r.process.clone(),
+                    depth: 0,
+                })
+                .collect();
+            let groups = build_groups(&rows, index, *uid, SortBy::Cpu, true);
+            UserBlock {
+                uid: *uid,
+                name: name.clone(),
+                status: capitalize(state),
+                cpu: groups.iter().map(|g| g.cpu).sum(),
+                memory: groups.iter().map(|g| g.memory).sum(),
+                disk: groups.iter().map(|g| g.disk).sum(),
+                count: rows.len(),
+                groups,
+            }
+        })
+        .collect();
+    let (mut open, mut selected) = {
+        let mut data = locked(&shared);
+        if !data.users_init {
+            data.users_init = true;
+            data.open_users.insert(app.my_uid);
+        }
+        (data.open_users.clone(), data.users_selected.clone())
+    };
+    let cols = Cols::new(ui.available_width());
+    let (header, _) = ui.allocate_exact_size(egui::vec2(cols.width, HEADER_H), Sense::hover());
+    let edges = cols.edges(header.left()).to_vec();
+    let heat_total = |level: u8| heat_color(level, pal.dark);
+    let mem_total = snapshot.memory.used_fraction() * 100.0;
+    let disk_total = snapshot.rates.disk_read_per_second + snapshot.rates.disk_write_per_second;
+    let net_total = snapshot.rates.received_per_second + snapshot.rates.sent_per_second;
+    paint_table_header(
+        ui,
+        &pal,
+        header,
+        &edges,
+        &[
+            HeaderItem {
+                label: "User",
+                right: false,
+                total: None,
+                fill: None,
+            },
+            header_item("Status", false),
+            HeaderItem {
+                label: "CPU",
+                right: true,
+                total: Some(format_total_percent(snapshot.cpu_percent)),
+                fill: heat_total(heat_level(
+                    Heat::TotalPercent,
+                    f64::from(snapshot.cpu_percent),
+                )),
+            },
+            HeaderItem {
+                label: "Memory",
+                right: true,
+                total: Some(format_total_percent(mem_total)),
+                fill: heat_total(heat_level(Heat::TotalPercent, f64::from(mem_total))),
+            },
+            HeaderItem {
+                label: "Disk",
+                right: true,
+                total: Some(format_disk(disk_total)),
+                fill: heat_total(heat_level(Heat::Disk, disk_total as f64 / 1_048_576.0)),
+            },
+            HeaderItem {
+                label: "Network",
+                right: true,
+                total: Some(format_bits(net_total)),
+                fill: None,
+            },
+        ],
+    );
+    if let Some(note) = &note {
+        ui.horizontal(|ui| {
+            ui.add_space(8.0);
+            ui.colored_label(pal.muted, RichText::new(note).size(11.0));
+        });
+    }
+    let mut lines: Vec<UserLine> = Vec::new();
+    for (i, block) in blocks.iter().enumerate() {
+        lines.push(UserLine::User(i));
+        if open.contains(&block.uid) {
+            for g in 0..block.groups.len() {
+                lines.push(UserLine::Child(i, g));
+            }
+        }
+    }
+    let line_id = |line: &UserLine| match line {
+        UserLine::User(i) => format!("user:{}", blocks[*i].uid),
+        UserLine::Child(i, g) => format!("proc:{}:{}", blocks[*i].uid, blocks[*i].groups[*g].name),
+    };
+    let ids: Vec<String> = lines.iter().map(line_id).collect();
+    move_selection(ui, &ids, &mut selected);
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .id_salt("win10-users-scroll")
+        .show_rows(ui, ROW_H, lines.len(), |ui, range| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            for line_index in range {
+                let line = &lines[line_index];
+                let id = line_id(line);
+                let (label, status, cpu, memory, disk, child, uid, expander) = match line {
+                    UserLine::User(i) => {
+                        let b = &blocks[*i];
+                        (
+                            format!("{} ({})", b.name, b.count),
+                            b.status.clone(),
+                            b.cpu,
+                            b.memory,
+                            b.disk,
+                            false,
+                            b.uid,
+                            Some(open.contains(&b.uid)),
+                        )
+                    }
+                    UserLine::Child(i, g) => {
+                        let b = &blocks[*i];
+                        let group = &b.groups[*g];
+                        let label = if group.members.len() > 1 {
+                            format!("{} ({})", group.name, group.members.len())
+                        } else {
+                            group.name.clone()
+                        };
+                        (
+                            label,
+                            group.status.to_owned(),
+                            group.cpu,
+                            group.memory,
+                            group.disk,
+                            true,
+                            b.uid,
+                            None,
+                        )
+                    }
+                };
+                let tint = |kind: Heat, value: f64| heat_color(heat_level(kind, value), pal.dark);
+                let mut cpu_cell = cell(format_cpu(cpu), true);
+                cpu_cell.fill = tint(Heat::Cpu, f64::from(cpu));
+                let mut mem_cell = cell(format_memory(memory), true);
+                mem_cell.fill = tint(Heat::Memory, memory as f64 / 1_048_576.0);
+                let mut disk_cell = cell(format_disk(disk), true);
+                disk_cell.fill = tint(Heat::Disk, disk as f64 / 1_048_576.0);
+                let mut net_cell = cell("—", true);
+                net_cell.muted = true;
+                let style = RowStyle {
+                    height: ROW_H,
+                    selected: selected.as_deref() == Some(id.as_str()),
+                    text_x: if child { 48.0 } else { 46.0 },
+                    icon_x: Some(if child { 30.0 } else { 28.0 }),
+                    expander,
+                };
+                let response = paint_table_row(
+                    ui,
+                    &pal,
+                    &edges,
+                    &style,
+                    vec![
+                        cell(label.clone(), false),
+                        cell(status, false),
+                        cpu_cell,
+                        mem_cell,
+                        disk_cell,
+                        net_cell,
+                    ],
+                    &label,
+                );
+                if response.clicked() {
+                    selected = Some(id);
+                    if !child {
+                        let on_chevron = response
+                            .interact_pointer_pos()
+                            .is_some_and(|pos| pos.x - edges[0] < 26.0);
+                        if on_chevron && !open.remove(&uid) {
+                            open.insert(uid);
+                        }
+                    }
+                }
+                if !child && response.double_clicked() && !open.remove(&uid) {
+                    open.insert(uid);
+                }
+            }
+        });
+    let mut data = locked(&shared);
+    data.open_users = open;
+    data.users_selected = selected;
+}
+
+/// Bottom-bar extras for the Startup (Enable/Disable) and Services pages.
+fn page_bar_extras(app: &TaskottoApp, ctx: &egui::Context, ui: &mut egui::Ui, pal: &Pal) {
+    match app.page {
+        Page::Startup => {
+            let shared = tabs(ctx);
+            let label = {
+                let data = locked(&shared);
+                let selected = data.startup_selected.clone();
+                let item = data
+                    .startup
+                    .as_ref()
+                    .and_then(|(items, _)| items.iter().find(|i| Some(&i.id) == selected.as_ref()));
+                item.map(|i| if i.disabled { "Enable" } else { "Disable" })
+            };
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if flat_button(ui, pal, label.unwrap_or("Disable"), label.is_some()) {
+                    toggle_selected_startup(ctx);
+                }
+            });
+        }
+        Page::Services => {
+            ui.add_space(18.0);
+            let width = text_width(ui.painter(), "Open Services", 12.0) + 4.0;
+            let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 23.0), Sense::hover());
+            ui.painter().text(
+                rect.left_center(),
+                Align2::LEFT_CENTER,
+                "Open Services",
+                font(12.0),
+                link_ink(pal).gamma_multiply(0.5),
+            );
+            response.on_hover_text(
+                "Unavailable: Taskotto only lists systemd units and cannot start or stop them",
+            );
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3452,5 +4914,158 @@ mod tests {
         assert_eq!(by_name[0].name, "aaa");
         let by_mem = build_groups(&rows, &index, 1000, SortBy::Memory, true);
         assert_eq!(by_mem[0].name, "bbb");
+    }
+
+    fn scratch_dir(tag: &str) -> PathBuf {
+        let dir = env::temp_dir().join(format!("taskotto-win10-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn autostart_entries_parse_status_publisher_and_fallbacks() {
+        let text = "[Desktop Entry]\nName=Sync\nExec=sync --tray\nVendor=Acme\nX-GNOME-Autostart-enabled=false\n[Desktop Action x]\nName=Other\n";
+        let parsed = parse_startup_entry(text).unwrap();
+        assert_eq!(parsed.name.as_deref(), Some("Sync"));
+        assert_eq!(parsed.publisher.as_deref(), Some("Acme"));
+        assert_eq!(parsed.command, "sync --tray");
+        assert!(parsed.disabled);
+        let hidden = parse_startup_entry("[Desktop Entry]\nHidden=true\n").unwrap();
+        assert!(hidden.disabled && hidden.name.is_none() && hidden.publisher.is_none());
+        assert!(
+            !parse_startup_entry("[Desktop Entry]\nName=A\n")
+                .unwrap()
+                .disabled
+        );
+        assert!(parse_startup_entry("Name=No header\n").is_none());
+    }
+
+    #[test]
+    fn user_autostart_overrides_system_and_inherits_its_name() {
+        let root = scratch_dir("load");
+        let user = root.join("user");
+        let system = root.join("system");
+        fs::create_dir_all(&user).unwrap();
+        fs::create_dir_all(&system).unwrap();
+        fs::write(
+            system.join("a.desktop"),
+            "[Desktop Entry]\nName=Alpha\nExec=alpha\nVendor=Vend\n",
+        )
+        .unwrap();
+        fs::write(
+            system.join("b.desktop"),
+            "[Desktop Entry]\nName=Beta\nExec=beta\n",
+        )
+        .unwrap();
+        fs::write(user.join("a.desktop"), "[Desktop Entry]\nHidden=true\n").unwrap();
+        fs::write(system.join("notes.txt"), "ignored").unwrap();
+        let (items, warnings) = load_startup(&[(user.clone(), true), (system.clone(), false)]);
+        assert!(warnings.is_empty());
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].name, "Alpha");
+        assert_eq!(items[0].publisher, "Vend");
+        assert_eq!(items[0].command, "alpha");
+        assert!(items[0].disabled && items[0].user);
+        assert_eq!(items[1].name, "Beta");
+        assert!(!items[1].disabled && !items[1].user);
+        assert_eq!(items[0].publisher.as_str(), "Vend");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn startup_override_toggles_flags_and_never_touches_the_system_file() {
+        let text =
+            "[Desktop Entry]\nName=A\nHidden=true\nExec=a\n[Desktop Action x]\nHidden=keep\n";
+        let disabled = apply_startup_enabled(text, false);
+        assert!(disabled.contains("Hidden=true\nX-GNOME-Autostart-enabled=false\nName=A"));
+        assert_eq!(disabled.matches("Hidden=").count(), 2, "{disabled}");
+        assert!(disabled.contains("Hidden=keep"));
+        let enabled = apply_startup_enabled(text, true);
+        assert!(enabled.contains("Hidden=false\nX-GNOME-Autostart-enabled=true"));
+        assert!(!enabled.contains("Hidden=true"));
+        assert!(
+            apply_startup_enabled("Name=x\n", false)
+                .starts_with("[Desktop Entry]\nType=Application\n")
+        );
+
+        let root = scratch_dir("override");
+        let system = root.join("system");
+        let user = root.join("user");
+        fs::create_dir_all(&system).unwrap();
+        let source = system.join("a.desktop");
+        fs::write(&source, "[Desktop Entry]\nName=A\nExec=a\n").unwrap();
+        write_startup_override(&user, "a.desktop", &source, false).unwrap();
+        let written = fs::read_to_string(user.join("a.desktop")).unwrap();
+        assert!(written.contains("Name=A") && written.contains("Hidden=true"));
+        assert_eq!(
+            fs::read_to_string(&source).unwrap(),
+            "[Desktop Entry]\nName=A\nExec=a\n"
+        );
+        write_startup_override(&user, "a.desktop", &source, true).unwrap();
+        let again = fs::read_to_string(user.join("a.desktop")).unwrap();
+        assert!(parse_startup_entry(&again).is_some_and(|p| !p.disabled));
+        assert!(write_startup_override(&user, "../evil.desktop", &source, true).is_err());
+        assert!(write_startup_override(&user, "a.txt", &source, true).is_err());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn systemctl_and_loginctl_output_parse() {
+        let list = "accounts-daemon.service  loaded    active   running Accounts Service\n\
+                    alsa-state.service       loaded    inactive dead    Manage Sound Card State\n\
+                    ● broken.service         loaded    failed   failed  Broken thing\n\
+                    ghost.service            not-found inactive dead    ghost.service\n\
+                    network.target           loaded    active   active  Network\n";
+        let rows = parse_service_list(list, "system");
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].name, "accounts-daemon");
+        assert_eq!(rows[0].status, "Running");
+        assert_eq!(rows[0].description, "Accounts Service");
+        assert_eq!(rows[1].status, "Stopped");
+        assert_eq!(rows[2].status, "Failed");
+        assert_eq!(rows[2].group, "system");
+        let pids = parse_main_pids(
+            "MainPID=931\nId=a.service\n\nMainPID=0\nId=b.service\n\nMainPID=7\nId=c.service\n",
+        );
+        assert_eq!(pids.get("a.service"), Some(&931));
+        assert!(!pids.contains_key("b.service"));
+        assert_eq!(pids.get("c.service"), Some(&7));
+        let users = parse_login_users("1000 simon no active\n  1001 guest yes online\nbad line\n");
+        assert_eq!(
+            users,
+            vec![
+                (1000, "simon".to_owned(), "active".to_owned()),
+                (1001, "guest".to_owned(), "online".to_owned()),
+            ]
+        );
+        assert_eq!(capitalize("active"), "Active");
+    }
+
+    #[test]
+    fn app_history_counts_cpu_since_the_first_sample() {
+        let index = AppIndex::from_apps(vec![DesktopApp {
+            name: "Firefox".into(),
+            exec: vec!["firefox".into()],
+        }]);
+        let mut fox = process(10, "firefox", "/usr/bin/firefox", 1000, 0.0, 1);
+        fox.total_ticks = 500;
+        let mut other = process(11, "bash", "-bash", 2000, 0.0, 1);
+        other.total_ticks = 900;
+        let mut history = UsageHistory::default();
+        history.record(&[fox.clone(), other.clone()], &index, 1000);
+        assert_eq!(history.apps.get("Firefox"), Some(&0));
+        fox.total_ticks = 560;
+        history.record(&[fox.clone()], &index, 1000);
+        assert_eq!(history.apps.get("Firefox"), Some(&60));
+        // A process started after Taskotto counts from zero; exits are kept.
+        let mut late = process(12, "firefox", "/usr/bin/firefox", 1000, 0.0, 1);
+        late.start_ticks = 99;
+        late.total_ticks = 25;
+        history.record(&[late], &index, 1000);
+        assert_eq!(history.apps.get("Firefox"), Some(&85));
+        assert!(!history.apps.contains_key("bash"));
+        assert_eq!(history.seen.len(), 1);
+        assert_eq!(format_cpu_time(0), "0:00:00");
     }
 }
