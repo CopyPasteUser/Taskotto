@@ -25,7 +25,7 @@ USAGE
   taskotto --help | --version
 
 OPTIONS
-  --theme NAME       system, windows98, xp-luna, windows7, windows10,
+  --theme NAME       system, windows98, luna, windows7, windows10,
                      frutiger-aero, chromeos, macos
   --refresh-ms N     Sampling period in milliseconds (500–10000)
   --ricepack PATH    Apply a session-only Taskotto RicePack TOML design

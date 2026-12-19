@@ -332,20 +332,22 @@ impl ThemeStyle {
         style.text_styles.insert(
             TextStyle::Body,
             FontId::proportional(
-                if settings.theme == Theme::Windows98 {
-                    13.0
-                } else {
-                    14.0
+                match settings.theme {
+                    Theme::Windows98 => 13.0,
+                    // Task Manager's 9 pt UI font.
+                    Theme::Windows10 => 12.0,
+                    _ => 14.0,
                 } * self.font_scale,
             ),
         );
         style.text_styles.insert(
             TextStyle::Button,
             FontId::proportional(
-                if settings.theme == Theme::Windows98 {
-                    13.0
-                } else {
-                    14.0
+                match settings.theme {
+                    Theme::Windows98 => 13.0,
+                    // Task Manager's 9 pt UI font.
+                    Theme::Windows10 => 12.0,
+                    _ => 14.0,
                 } * self.font_scale,
             ),
         );

@@ -240,6 +240,9 @@ pub struct Settings {
     /// Scales drawn performance charts while preserving each rice's proportions.
     pub chart_scale: f32,
     pub corner_radius: Option<u8>,
+    /// Windows 10 Task Manager look: show the compact "Fewer details" app list
+    /// instead of the full tabbed view. Remembered across starts.
+    pub fewer_details: bool,
     #[serde(skip_serializing_if = "ComponentColors::is_empty")]
     pub components: ComponentColors,
     /// Opt-in, user-local dashboard/design to load on the next GUI start.
@@ -311,6 +314,7 @@ impl Default for Settings {
             ui_spacing: 8.0,
             chart_scale: 1.0,
             corner_radius: None,
+            fewer_details: false,
             components: ComponentColors::default(),
             startup_ricepack: None,
             custom_layout: None,

@@ -16,6 +16,7 @@ mod process;
 mod seven;
 mod system;
 mod users;
+mod win10;
 
 pub(super) use caption::{FrameState, own_frame, rounded, sync as sync_frame, window_title};
 pub(super) use declarative::render as declarative_processes;
@@ -62,6 +63,9 @@ pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
     if app.settings.theme == Theme::Windows7 {
         return seven::topbar(app, ctx);
     }
+    if win10::modern(app) {
+        return win10::topbar(app, ctx);
+    }
     chrome::topbar(app, ctx);
 }
 
@@ -84,6 +88,9 @@ pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
     }
     if app.settings.theme == Theme::Windows7 {
         return seven::navigation(app, ctx);
+    }
+    if win10::modern(app) {
+        return win10::navigation(app, ctx);
     }
     chrome::navigation(app, ctx);
 }
@@ -117,6 +124,9 @@ pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
     if app.settings.theme == Theme::Windows7 {
         return seven::statusbar(app, ctx);
     }
+    if win10::modern(app) {
+        return win10::statusbar(app, ctx);
+    }
     chrome::statusbar(app, ctx);
 }
 
@@ -136,6 +146,13 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     if app.settings.theme == Theme::Windows7 {
         return seven::processes(app, ui);
     }
+    if win10::modern(app) {
+        return if app.page == Page::Details {
+            win10::details(app, ui)
+        } else {
+            win10::processes(app, ui)
+        };
+    }
     process::page(app, ui);
 }
 
@@ -151,6 +168,9 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     }
     if app.settings.theme == Theme::Windows7 {
         return seven::performance(app, ui);
+    }
+    if win10::modern(app) {
+        return win10::performance(app, ui);
     }
     performance::page(app, ui);
 }
@@ -221,6 +241,16 @@ pub(super) fn mac_disk(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 
 pub(super) fn mac_info_dialog(app: &mut TaskottoApp, ctx: &egui::Context) {
     macos::info_dialog(app, ctx);
+}
+
+/// True while the rebuilt Windows 10 Task Manager view is on screen.
+pub(super) fn win10_modern(app: &TaskottoApp) -> bool {
+    win10::modern(app)
+}
+
+/// Loads or drops the Windows 10 UI font; a no-op for every other look.
+pub(super) fn sync_fonts(app: &mut TaskottoApp, ctx: &egui::Context) {
+    win10::sync(app, ctx);
 }
 
 fn is_xp(app: &TaskottoApp) -> bool {

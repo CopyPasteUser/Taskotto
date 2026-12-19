@@ -1496,7 +1496,7 @@ impl TaskottoApp {
 
     fn details_page(&mut self, ui: &mut egui::Ui) {
         if self.settings.theme == Theme::Windows10 {
-            // Modern 10 uses a dense, ungrouped process report for Details.
+            // Windows 10 draws Details as its own list view (or the older dense report).
             rices::processes(self, ui);
             return;
         }
@@ -2723,54 +2723,68 @@ impl TaskottoApp {
 
     fn draw_contents(&mut self, ctx: &egui::Context) {
         rices::sync_frame(self, ctx);
+        rices::sync_fonts(self, ctx);
         rices::caption(self, ctx);
         self.topbar(ctx);
         self.nav(ctx);
         if rices::supports(self.settings.theme) {
             rices::statusbar(self, ctx);
         }
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.add_space(if rices::supports(self.settings.theme) {
-                3.0
-            } else {
-                14.0
-            });
-            if self.settings.theme == Theme::Windows98
-                && self.settings.layout_mode.resolve(self.settings.theme) == LayoutMode::TopTabs
-                && self.page != Page::Applications
-            {
-                rices::classic98_navigation(self, ui);
-            }
-            if let Some(message) = self.notification.clone() {
-                ui.horizontal_wrapped(|ui| {
-                    let warning_color = if rices::supports(self.settings.theme) {
-                        Color32::from_rgb(155, 69, 16)
-                    } else {
-                        Color32::from_rgb(226, 147, 74)
-                    };
-                    ui.colored_label(warning_color, message);
-                    if ui.small_button("Dismiss ×").clicked() {
-                        self.notification = None;
-                    }
+        let win10 = rices::win10_modern(self);
+        let central = if win10 {
+            let paint = crate::theme::ComponentPaint::from_settings(&self.settings);
+            egui::Frame::NONE.fill(paint.table(paint.ten().table))
+        } else {
+            egui::Frame::central_panel(&ctx.style())
+        };
+        egui::CentralPanel::default()
+            .frame(central)
+            .show(ctx, |ui| {
+                ui.add_space(if win10 {
+                    0.0
+                } else if rices::supports(self.settings.theme) {
+                    3.0
+                } else {
+                    14.0
                 });
-                ui.separator();
-            }
-            match self.page {
-                Page::Applications => rices::applications(self, ui),
-                Page::Processes => self.processes_page(ui),
-                Page::Performance => self.performance_page(ui),
-                Page::AppHistory => rices::app_history(self, ui),
-                Page::Startup => rices::startup(self, ui),
-                Page::Networking => rices::networking(self, ui),
-                Page::Users => rices::users(self, ui),
-                Page::Details if self.settings.theme == Theme::Windows7 => self.processes_page(ui),
-                Page::Details => self.details_page(ui),
-                Page::Services => rices::services(self, ui),
-                Page::MacEnergy => rices::mac_energy(self, ui),
-                Page::MacDisk => rices::mac_disk(self, ui),
-                Page::Preferences => self.preferences_page(ui),
-            }
-        });
+                if self.settings.theme == Theme::Windows98
+                    && self.settings.layout_mode.resolve(self.settings.theme) == LayoutMode::TopTabs
+                    && self.page != Page::Applications
+                {
+                    rices::classic98_navigation(self, ui);
+                }
+                if let Some(message) = self.notification.clone() {
+                    ui.horizontal_wrapped(|ui| {
+                        let warning_color = if rices::supports(self.settings.theme) {
+                            Color32::from_rgb(155, 69, 16)
+                        } else {
+                            Color32::from_rgb(226, 147, 74)
+                        };
+                        ui.colored_label(warning_color, message);
+                        if ui.small_button("Dismiss ×").clicked() {
+                            self.notification = None;
+                        }
+                    });
+                    ui.separator();
+                }
+                match self.page {
+                    Page::Applications => rices::applications(self, ui),
+                    Page::Processes => self.processes_page(ui),
+                    Page::Performance => self.performance_page(ui),
+                    Page::AppHistory => rices::app_history(self, ui),
+                    Page::Startup => rices::startup(self, ui),
+                    Page::Networking => rices::networking(self, ui),
+                    Page::Users => rices::users(self, ui),
+                    Page::Details if self.settings.theme == Theme::Windows7 => {
+                        self.processes_page(ui)
+                    }
+                    Page::Details => self.details_page(ui),
+                    Page::Services => rices::services(self, ui),
+                    Page::MacEnergy => rices::mac_energy(self, ui),
+                    Page::MacDisk => rices::mac_disk(self, ui),
+                    Page::Preferences => self.preferences_page(ui),
+                }
+            });
         if self.settings.theme == Theme::Windows7 && self.page == Page::Details {
             rices::seven_properties_dialog(self, ctx);
         }

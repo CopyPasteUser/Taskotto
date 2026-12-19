@@ -14,7 +14,7 @@ Built in **Rust** for X11 and Wayland. Seven OS-inspired interfaces, custom Rice
 | :---: | :---: |
 | [![Frutiger Aero process view](assets/screenshots/taskotto-frutiger-aero-processes.png)](assets/screenshots/taskotto-frutiger-aero-processes.png) | [![Windows 10 process view](assets/screenshots/taskotto-win10-processes.png)](assets/screenshots/taskotto-win10-processes.png) |
 
-[Explore all 52 real-data captures](SCREENSHOT_GALLERY.md), including Windows 98, XP Luna, Windows 7, ChromeOS, macOS and custom dashboards.
+[Explore all 52 real-data captures](SCREENSHOT_GALLERY.md), including Windows 98, Luna, Windows 7, ChromeOS, macOS and custom dashboards.
 
 ## What you get
 
