@@ -1149,6 +1149,7 @@ mod tests {
         };
         let ctx = egui::Context::default();
         let app = TaskottoApp {
+            scheme_watcher: None,
             settings: Settings::default(),
             worker: Worker::start(10_000, ctx),
             snapshot: None,

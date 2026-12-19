@@ -7,5 +7,6 @@ pub mod format;
 pub mod layout;
 pub mod monitor;
 pub mod ricepack;
+pub mod system_scheme;
 pub mod theme;
 pub mod ui;

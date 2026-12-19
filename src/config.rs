@@ -284,10 +284,11 @@ pub(crate) struct AppearanceBackup {
 }
 
 impl Settings {
-    /// Whether the desktop asks for a dark scheme (RicePack mode, then env).
+    /// Whether the desktop asks for a dark scheme (RicePack mode, then the portal value
+    /// published by `system_scheme`, which also honours `RICEBOWL_COLOR_SCHEME`).
     pub fn prefers_dark(&self) -> bool {
-        self.color_mode
-            .resolve(std::env::var("RICEBOWL_COLOR_SCHEME").ok().as_deref())
+        let scheme = crate::system_scheme::cached().map(|dark| if dark { "prefer-dark" } else { "prefer-light" });
+        self.color_mode.resolve(scheme)
     }
 }
 

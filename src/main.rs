@@ -318,7 +318,9 @@ fn run() -> Result<(), String> {
         "Taskotto",
         options,
         Box::new(move |context| {
-            let app = TaskottoApp::new(context, settings, warning);
+            taskotto::system_scheme::publish(taskotto::system_scheme::current());
+            let watcher = taskotto::system_scheme::Watcher::start(context.egui_ctx.clone());
+            let app = TaskottoApp::new(context, settings, warning).with_scheme_watcher(watcher);
             let app = if let Some((path, pack)) = active_pack {
                 app.watch_ricepack(path, pack, forced_theme)
             } else {

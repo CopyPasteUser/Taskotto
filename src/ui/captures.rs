@@ -361,6 +361,7 @@ fn generate_headless_ui_screenshots() {
         }
         apply_theme(&ctx, &settings);
         let mut app = TaskottoApp {
+            scheme_watcher: None,
             worker: Worker::start(10_000, ctx.clone()),
             settings,
             snapshot: Some(snapshot.clone().into()),

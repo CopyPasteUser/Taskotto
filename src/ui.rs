@@ -430,6 +430,7 @@ struct RicePackPreview {
 
 pub struct TaskottoApp {
     settings: Settings,
+    scheme_watcher: Option<crate::system_scheme::Watcher>,
     worker: Worker,
     snapshot: Option<Arc<Snapshot>>,
     process_order_cache: RefCell<Option<ProcessOrderCache>>,
@@ -490,6 +491,12 @@ fn launch_user_task(command: &str) -> io::Result<()> {
 }
 
 impl TaskottoApp {
+    /// Keep the portal watcher alive for the app's lifetime; changes restyle the UI live.
+    pub fn with_scheme_watcher(mut self, watcher: crate::system_scheme::Watcher) -> Self {
+        self.scheme_watcher = Some(watcher);
+        self
+    }
+
     pub fn new(
         context: &eframe::CreationContext<'_>,
         settings: Settings,
@@ -510,6 +517,7 @@ impl TaskottoApp {
             .map(|path| path.display().to_string())
             .unwrap_or_default();
         Self {
+            scheme_watcher: None,
             worker: Worker::start(settings.effective_refresh_ms(), context.egui_ctx.clone()),
             settings,
             snapshot: None,
@@ -2827,6 +2835,14 @@ impl eframe::App for TaskottoApp {
             self.worker.minimized = minimized;
             let _ = self.worker.commands.send(Command::SetMinimized(minimized));
         }
+        if self
+            .scheme_watcher
+            .as_ref()
+            .and_then(|watcher| watcher.take_change())
+            .is_some()
+        {
+            apply_theme(ctx, &self.settings);
+        }
         self.accept_snapshots();
         self.maybe_reload_ricepack(ctx);
         ctx.input(|input| {
@@ -3226,6 +3242,7 @@ mod tests {
     fn frozen_process_order_survives_live_metrics_pid_reuse_and_unfreeze() {
         let ctx = egui::Context::default();
         let mut app = TaskottoApp {
+            scheme_watcher: None,
             settings: Settings::default(),
             worker: Worker::start(10_000, ctx),
             snapshot: Some(Arc::new(Snapshot {
@@ -3558,6 +3575,7 @@ mod tests {
         let ctx = egui::Context::default();
         let settings = Settings::default();
         let mut app = TaskottoApp {
+            scheme_watcher: None,
             worker: Worker::start(settings.effective_refresh_ms(), ctx.clone()),
             settings,
             snapshot: Some(Arc::new(Snapshot {
@@ -3647,6 +3665,7 @@ mod tests {
         };
         initial.apply(&mut saved);
         let mut app = TaskottoApp {
+            scheme_watcher: None,
             worker: Worker::start(10_000, ctx.clone()),
             settings: saved,
             snapshot: None,
@@ -3782,6 +3801,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut settings = Settings::default();
         let mut app = TaskottoApp {
+            scheme_watcher: None,
             worker: Worker::start(10_000, ctx.clone()),
             settings: settings.clone(),
             snapshot: None,
@@ -3858,6 +3878,7 @@ mod tests {
     fn historical_windows_rices_do_not_draw_duplicate_window_captions() {
         let ctx = egui::Context::default();
         let mut app = TaskottoApp {
+            scheme_watcher: None,
             worker: Worker::start(10_000, ctx.clone()),
             settings: Settings::default(),
             snapshot: None,
@@ -3945,6 +3966,7 @@ mod tests {
             ..Settings::default()
         };
         let mut app = TaskottoApp {
+            scheme_watcher: None,
             worker: Worker::start(10_000, ctx.clone()),
             settings,
             snapshot: Some(snapshot.into()),
@@ -4029,6 +4051,7 @@ mod tests {
     fn macos_five_views_and_process_info_layout_at_two_sizes() {
         let ctx = egui::Context::default();
         let mut app = TaskottoApp {
+            scheme_watcher: None,
             worker: Worker::start(10_000, ctx.clone()),
             settings: Settings {
                 theme: Theme::Macos,
@@ -4147,6 +4170,7 @@ mod tests {
         let ctx = egui::Context::default();
         let settings = Settings::default();
         let mut app = TaskottoApp {
+            scheme_watcher: None,
             worker: Worker::start(10_000, ctx.clone()),
             settings,
             snapshot: Some(Arc::new(Snapshot {
