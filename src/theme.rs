@@ -104,8 +104,9 @@ impl ThemeStyle {
             Theme::Windows10 if skin_dark => {
                 (true, (32, 32, 32), (255, 255, 255), (0, 120, 215), 0)
             }
-            Theme::Phantom if skin_dark => (true, (10, 10, 12), (255, 255, 255), (217, 4, 22), 0),
-            Theme::Phantom => (false, (245, 245, 245), (10, 10, 12), (217, 4, 22), 0),
+            // Bright canvas in both colour schemes; the black chrome and the
+            // obsidian cards are painted by the Phantom layout itself.
+            Theme::Phantom => (false, (255, 255, 255), (10, 10, 12), (217, 4, 22), 0),
             Theme::Macos if skin_dark => (true, (30, 30, 30), (230, 230, 230), (10, 132, 255), 9),
             Theme::System => (true, (25, 36, 51), (231, 237, 247), (130, 180, 255), 8),
             Theme::Windows98 => (false, (192, 192, 192), (0, 0, 0), (0, 0, 128), 0),
@@ -777,7 +778,13 @@ mod tests {
             let expected = matches!(theme, Theme::Windows10 | Theme::Macos | Theme::Phantom);
             // The System preset is dark by design, independent of the mode.
             if theme != Theme::System {
-                assert_eq!(style.dark, expected, "{}", theme.label());
+                // Phantom keeps its bright canvas in both colour schemes.
+                assert_eq!(
+                    style.dark,
+                    expected && theme != Theme::Phantom,
+                    "{}",
+                    theme.label()
+                );
             }
             assert_eq!(ThemeStyle::skin_dark(&dark_settings(theme)), expected);
         }
@@ -881,30 +888,28 @@ mod tests {
     #[test]
     fn phantom_visuals_are_hard_edged_and_red() {
         let ctx = egui::Context::default();
-        let mut dark = dark_settings(Theme::Phantom);
-        dark.corner_radius = Some(12);
-        ThemeStyle::from_settings(&dark).apply(&ctx, &dark);
-        let v = ctx.style().visuals.clone();
-        assert!(v.dark_mode);
-        assert_eq!(v.panel_fill, Color32::from_rgb(10, 10, 12));
-        assert_eq!(v.extreme_bg_color, Color32::from_rgb(20, 20, 24));
-        assert_eq!(v.selection.bg_fill, Color32::from_rgb(217, 4, 22));
-        assert_eq!(v.widgets.active.bg_fill, Color32::from_rgb(217, 4, 22));
-        assert_eq!(v.widgets.hovered.bg_fill, Color32::from_rgb(255, 31, 51));
-        assert_eq!(v.widgets.active.bg_stroke.color, Color32::WHITE);
-        assert_eq!(v.widgets.inactive.corner_radius, egui::CornerRadius::ZERO);
-        assert_eq!(v.window_corner_radius, egui::CornerRadius::ZERO);
-        let mut light = dark_settings(Theme::Phantom);
-        light.color_mode = crate::config::ColorMode::Light;
-        ThemeStyle::from_settings(&light).apply(&ctx, &light);
-        let v = ctx.style().visuals.clone();
-        assert!(!v.dark_mode);
-        assert_eq!(v.panel_fill, Color32::from_rgb(245, 245, 245));
-        assert_eq!(v.extreme_bg_color, Color32::WHITE);
-        assert_eq!(v.widgets.active.bg_fill, Color32::from_rgb(217, 4, 22));
-        assert_eq!(
-            v.widgets.inactive.bg_stroke.color,
-            Color32::from_rgb(10, 10, 12)
-        );
+        // The canvas is bright white in both colour schemes.
+        for mode in [
+            crate::config::ColorMode::Dark,
+            crate::config::ColorMode::Light,
+        ] {
+            let mut s = dark_settings(Theme::Phantom);
+            s.corner_radius = Some(12);
+            s.color_mode = mode;
+            ThemeStyle::from_settings(&s).apply(&ctx, &s);
+            let v = ctx.style().visuals.clone();
+            assert!(!v.dark_mode);
+            assert_eq!(v.panel_fill, Color32::WHITE);
+            assert_eq!(v.extreme_bg_color, Color32::WHITE);
+            assert_eq!(v.selection.bg_fill, Color32::from_rgb(217, 4, 22));
+            assert_eq!(v.widgets.active.bg_fill, Color32::from_rgb(217, 4, 22));
+            assert_eq!(v.widgets.hovered.bg_fill, Color32::from_rgb(255, 31, 51));
+            assert_eq!(
+                v.widgets.active.bg_stroke.color,
+                Color32::from_rgb(10, 10, 12)
+            );
+            assert_eq!(v.widgets.inactive.corner_radius, egui::CornerRadius::ZERO);
+            assert_eq!(v.window_corner_radius, egui::CornerRadius::ZERO);
+        }
     }
 }

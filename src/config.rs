@@ -104,7 +104,8 @@ impl LayoutMode {
                 | Theme::Windows7
                 | Theme::Windows10
                 | Theme::FrutigerAero
-                | Theme::Macos => Self::TopTabs,
+                | Theme::Macos
+                | Theme::Phantom => Self::TopTabs,
                 _ => Self::Sidebar,
             },
             mode => mode,

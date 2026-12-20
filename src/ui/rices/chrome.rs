@@ -34,105 +34,118 @@ pub(super) fn menu_bar(app: &mut TaskottoApp, ctx: &egui::Context) {
                 let widgets = &mut ui.visuals_mut().widgets;
                 widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
                 widgets.inactive.bg_stroke = egui::Stroke::NONE;
-                ui.menu_button("File", |ui| {
-                    if ui.button("New Task (Run…)").clicked() {
-                        app.new_task.open = true;
-                        app.new_task.error = None;
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button("Refresh now   F5").clicked() {
-                        let _ = app.worker.commands.send(Command::Refresh);
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui.button("Close Taskotto").clicked() {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                        ui.close();
-                    }
-                });
-                ui.menu_button("Options", |ui| {
-                    let mut all_users = !app.settings.only_my_processes;
-                    if ui
-                        .checkbox(&mut all_users, "Show processes from all users")
-                        .changed()
-                    {
-                        app.settings.only_my_processes = !all_users;
-                        app.save_preferences(ctx);
-                    }
-                    if ui
-                        .checkbox(&mut app.settings.show_kernel_threads, "Show kernel threads")
-                        .changed()
-                    {
-                        app.save_preferences(ctx);
-                    }
-                    ui.menu_button("Update speed", |ui| {
-                        if app.settings.low_overhead {
-                            ui.label(
-                                RichText::new("Low-overhead active: minimum 3 s actual interval")
-                                    .small()
-                                    .weak(),
-                            );
-                        }
-                        for (ms, label) in [
-                            (500, "High (0.5 s)"),
-                            (1_500, "Normal (1.5 s)"),
-                            (5_000, "Low (5 s)"),
-                            (10_000, "Very low (10 s)"),
-                        ] {
-                            if ui
-                                .selectable_label(app.settings.refresh_ms == ms, label)
-                                .clicked()
-                            {
-                                app.settings.refresh_ms = ms;
-                                app.save_preferences(ctx);
-                                ui.close();
-                            }
-                        }
-                    });
-                });
-                ui.menu_button("View", |ui| {
-                    if ui.button("Find processes…    Ctrl+F").clicked() {
-                        app.page = Page::Processes;
-                        app.focus_search = true;
-                        ui.close();
-                    }
-                    ui.separator();
-                    if ui
-                        .checkbox(&mut app.settings.tree_view, "Process tree")
-                        .changed()
-                    {
-                        app.save_preferences(ctx);
-                    }
-                    if ui
-                        .checkbox(&mut app.settings.show_io_column, "I/O column")
-                        .changed()
-                    {
-                        app.save_preferences(ctx);
-                    }
-                    if ui
-                        .checkbox(&mut app.settings.show_user_column, "User column")
-                        .changed()
-                    {
-                        app.save_preferences(ctx);
-                    }
-                    ui.separator();
-                    if ui.button("Customize appearance…").clicked() {
-                        app.page = Page::Preferences;
-                        ui.close();
-                    }
-                });
-                ui.menu_button("Help", |ui| {
-                    if ui.button("About Taskotto").clicked() {
-                        app.notification = Some(format!(
-                            "Taskotto {} · Linux task manager · built with Rust",
-                            env!("CARGO_PKG_VERSION")
-                        ));
-                        ui.close();
-                    }
-                });
+                menus(app, ui, ctx, false);
             });
         });
+}
+
+/// The application menus (File, Options, View, Help), shared by the looks
+/// that draw their own menu strip.
+pub(super) fn menus(app: &mut TaskottoApp, ui: &mut egui::Ui, ctx: &egui::Context, upper: bool) {
+    let title = |name: &str| {
+        if upper {
+            name.to_uppercase()
+        } else {
+            name.to_owned()
+        }
+    };
+    ui.menu_button(title("File"), |ui| {
+        if ui.button("New Task (Run…)").clicked() {
+            app.new_task.open = true;
+            app.new_task.error = None;
+            ui.close();
+        }
+        ui.separator();
+        if ui.button("Refresh now   F5").clicked() {
+            let _ = app.worker.commands.send(Command::Refresh);
+            ui.close();
+        }
+        ui.separator();
+        if ui.button("Close Taskotto").clicked() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            ui.close();
+        }
+    });
+    ui.menu_button(title("Options"), |ui| {
+        let mut all_users = !app.settings.only_my_processes;
+        if ui
+            .checkbox(&mut all_users, "Show processes from all users")
+            .changed()
+        {
+            app.settings.only_my_processes = !all_users;
+            app.save_preferences(ctx);
+        }
+        if ui
+            .checkbox(&mut app.settings.show_kernel_threads, "Show kernel threads")
+            .changed()
+        {
+            app.save_preferences(ctx);
+        }
+        ui.menu_button("Update speed", |ui| {
+            if app.settings.low_overhead {
+                ui.label(
+                    RichText::new("Low-overhead active: minimum 3 s actual interval")
+                        .small()
+                        .weak(),
+                );
+            }
+            for (ms, label) in [
+                (500, "High (0.5 s)"),
+                (1_500, "Normal (1.5 s)"),
+                (5_000, "Low (5 s)"),
+                (10_000, "Very low (10 s)"),
+            ] {
+                if ui
+                    .selectable_label(app.settings.refresh_ms == ms, label)
+                    .clicked()
+                {
+                    app.settings.refresh_ms = ms;
+                    app.save_preferences(ctx);
+                    ui.close();
+                }
+            }
+        });
+    });
+    ui.menu_button(title("View"), |ui| {
+        if ui.button("Find processes…    Ctrl+F").clicked() {
+            app.page = Page::Processes;
+            app.focus_search = true;
+            ui.close();
+        }
+        ui.separator();
+        if ui
+            .checkbox(&mut app.settings.tree_view, "Process tree")
+            .changed()
+        {
+            app.save_preferences(ctx);
+        }
+        if ui
+            .checkbox(&mut app.settings.show_io_column, "I/O column")
+            .changed()
+        {
+            app.save_preferences(ctx);
+        }
+        if ui
+            .checkbox(&mut app.settings.show_user_column, "User column")
+            .changed()
+        {
+            app.save_preferences(ctx);
+        }
+        ui.separator();
+        if ui.button("Customize appearance…").clicked() {
+            app.page = Page::Preferences;
+            ui.close();
+        }
+    });
+    ui.menu_button(title("Help"), |ui| {
+        if ui.button("About Taskotto").clicked() {
+            app.notification = Some(format!(
+                "Taskotto {} · Linux task manager · built with Rust",
+                env!("CARGO_PKG_VERSION")
+            ));
+            ui.close();
+        }
+    });
 }
 
 pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {

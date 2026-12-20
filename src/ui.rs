@@ -1153,6 +1153,10 @@ impl TaskottoApp {
     }
 
     fn topbar(&mut self, ctx: &egui::Context) {
+        if rices::phantom_active(self) {
+            rices::phantom_topbar(self, ctx);
+            return;
+        }
         if rices::supports(self.settings.theme) {
             rices::topbar(self, ctx);
             return;
@@ -1191,6 +1195,12 @@ impl TaskottoApp {
     }
 
     fn nav(&mut self, ctx: &egui::Context) {
+        if rices::phantom_active(self)
+            && self.settings.layout_mode.resolve(self.settings.theme) == LayoutMode::TopTabs
+        {
+            rices::phantom_navigation(self, ctx);
+            return;
+        }
         if self.settings.theme == Theme::Chromeos {
             // ChromeOS presents one primary task table. Additional navigation
             // is opt-in, with all views available from the toolbar menu.
@@ -1290,6 +1300,10 @@ impl TaskottoApp {
     fn processes_page(&mut self, ui: &mut egui::Ui) {
         if self.settings.custom_layout.is_some() {
             rices::declarative_processes(self, ui);
+            return;
+        }
+        if rices::phantom_active(self) {
+            rices::phantom_processes(self, ui);
             return;
         }
         if rices::supports(self.settings.theme) {
@@ -1487,6 +1501,10 @@ impl TaskottoApp {
     }
 
     fn performance_page(&mut self, ui: &mut egui::Ui) {
+        if rices::phantom_active(self) {
+            rices::phantom_performance(self, ui);
+            return;
+        }
         if rices::supports(self.settings.theme) {
             rices::performance(self, ui);
             return;
@@ -2789,8 +2807,17 @@ impl TaskottoApp {
         if rices::supports(self.settings.theme) {
             rices::statusbar(self, ctx);
         }
+        let phantom = rices::phantom_active(self);
+        if phantom && self.page == Page::Processes && self.settings.custom_layout.is_none() {
+            rices::phantom_statusbar(self, ctx);
+        }
         let win10 = rices::win10_modern(self);
-        let central = if win10 {
+        let central = if phantom {
+            // Bright canvas in both colour schemes.
+            egui::Frame::NONE
+                .fill(Color32::WHITE)
+                .inner_margin(egui::Margin::symmetric(14, 10))
+        } else if win10 {
             let paint = crate::theme::ComponentPaint::from_settings(&self.settings);
             egui::Frame::NONE.fill(paint.table(paint.ten().table))
         } else {
@@ -2799,7 +2826,7 @@ impl TaskottoApp {
         egui::CentralPanel::default()
             .frame(central)
             .show(ctx, |ui| {
-                ui.add_space(if win10 {
+                ui.add_space(if win10 || phantom {
                     0.0
                 } else if rices::supports(self.settings.theme) {
                     3.0
@@ -2814,7 +2841,9 @@ impl TaskottoApp {
                 }
                 if let Some(message) = self.notification.clone() {
                     ui.horizontal_wrapped(|ui| {
-                        let warning_color = if rices::supports(self.settings.theme) {
+                        let warning_color = if phantom {
+                            Color32::from_rgb(10, 10, 12)
+                        } else if rices::supports(self.settings.theme) {
                             Color32::from_rgb(155, 69, 16)
                         } else {
                             Color32::from_rgb(226, 147, 74)

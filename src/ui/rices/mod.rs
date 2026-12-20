@@ -12,6 +12,7 @@ mod declarative;
 mod details;
 mod macos;
 mod performance;
+mod phantom;
 mod process;
 mod seven;
 mod system;
@@ -176,6 +177,9 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 }
 
 pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    if phantom::active(app) {
+        return phantom::networking(app, ui);
+    }
     if app.settings.theme == Theme::FrutigerAero {
         return aero::networking(app, ui);
     }
@@ -263,6 +267,32 @@ pub(super) fn win10_modern(app: &TaskottoApp) -> bool {
 /// Loads or drops the Windows 10 UI font; a no-op for every other look.
 pub(super) fn sync_fonts(app: &mut TaskottoApp, ctx: &egui::Context) {
     win10::sync(app, ctx);
+    phantom::sync_fonts(app, ctx);
+}
+
+/// True while the native noir-comic Phantom layout is on screen.
+pub(super) fn phantom_active(app: &TaskottoApp) -> bool {
+    phantom::active(app)
+}
+
+pub(super) fn phantom_topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
+    phantom::topbar(app, ctx);
+}
+
+pub(super) fn phantom_navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
+    phantom::navigation(app, ctx);
+}
+
+pub(super) fn phantom_statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
+    phantom::statusbar(app, ctx);
+}
+
+pub(super) fn phantom_processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    phantom::processes(app, ui);
+}
+
+pub(super) fn phantom_performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    phantom::performance(app, ui);
 }
 
 fn is_xp(app: &TaskottoApp) -> bool {
