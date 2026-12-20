@@ -196,6 +196,9 @@ pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 }
 
 pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    if phantom::active(app) {
+        return phantom::framed_page(app, ui, "USERS // SESSIONS", "ACTIVE ACCOUNTS", users::page);
+    }
     if win10::modern(app) {
         return win10::users(app, ui);
     }
@@ -210,6 +213,15 @@ pub(super) fn xp_details(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 }
 
 pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    if phantom::active(app) {
+        return phantom::framed_page(
+            app,
+            ui,
+            "APPS // RUNNING",
+            "OPEN WINDOWS",
+            applications::page,
+        );
+    }
     if app.settings.theme == Theme::Windows98 {
         return classic98::close_program(app, ui);
     }
@@ -220,6 +232,15 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 }
 
 pub(super) fn app_history(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    if phantom::active(app) {
+        return phantom::framed_page(
+            app,
+            ui,
+            "APP HISTORY",
+            "RESOURCE LOG",
+            system::app_history,
+        );
+    }
     if win10::modern(app) {
         return win10::app_history(app, ui);
     }
@@ -227,6 +248,9 @@ pub(super) fn app_history(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 }
 
 pub(super) fn startup(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    if phantom::active(app) {
+        return phantom::framed_page(app, ui, "STARTUP // AUTO", "LOGIN ITEMS", system::startup);
+    }
     if win10::modern(app) {
         return win10::startup(app, ui);
     }
@@ -234,6 +258,15 @@ pub(super) fn startup(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 }
 
 pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    if phantom::active(app) {
+        return phantom::framed_page(
+            app,
+            ui,
+            "SERVICES // UNITS",
+            "SYSTEM DAEMONS",
+            system::services,
+        );
+    }
     if win10::modern(app) {
         return win10::services(app, ui);
     }
@@ -293,6 +326,16 @@ pub(super) fn phantom_processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 
 pub(super) fn phantom_performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     phantom::performance(app, ui);
+}
+
+pub(super) fn phantom_framed(
+    app: &mut TaskottoApp,
+    ui: &mut egui::Ui,
+    title: &str,
+    subtitle: &str,
+    body: impl FnOnce(&mut TaskottoApp, &mut egui::Ui),
+) {
+    phantom::framed_page(app, ui, title, subtitle, body);
 }
 
 fn is_xp(app: &TaskottoApp) -> bool {

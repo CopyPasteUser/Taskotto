@@ -1427,6 +1427,111 @@ pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     );
 }
 
+/// Cohesive Noir-Comic framed panel for tabs that reuse shared data tables/forms
+/// (Users, Details, Apps, Services, Startup, App history, Settings).
+pub(super) fn framed_page(
+    app: &mut TaskottoApp,
+    ui: &mut egui::Ui,
+    title: &str,
+    subtitle: &str,
+    body: impl FnOnce(&mut TaskottoApp, &mut egui::Ui),
+) {
+    let ctx = ui.ctx().clone();
+    ui.add_space(4.0);
+    // Bold slanted comic header banner with crimson backing slash and star accent.
+    let (head_rect, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+    let painter = ui.painter();
+    let tag_w = (title.len() as f32 * 10.5 + 36.0).clamp(150.0, head_rect.width() * 0.6);
+    let tag = Rect::from_min_size(head_rect.min + vec2(8.0, 2.0), vec2(tag_w, 28.0));
+    painter.add(Shape::convex_polygon(
+        slant_quad(tag.translate(vec2(-5.0, -2.0)), SKEW),
+        RED,
+        Stroke::NONE,
+    ));
+    painter.add(Shape::convex_polygon(
+        slant_quad(tag, SKEW),
+        BLACK,
+        Stroke::new(2.0_f32, WHITE),
+    ));
+    paint_star(
+        painter,
+        pos2(tag.left() + 18.0, tag.center().y),
+        6.5,
+        RED,
+        Stroke::new(1.2_f32, WHITE),
+    );
+    paint_text(
+        painter,
+        title,
+        bold(&ctx, 13.5),
+        WHITE,
+        Align2::LEFT_CENTER,
+        pos2(tag.left() + 30.0, tag.center().y + 0.5),
+        tag.width() - 38.0,
+    );
+    if !subtitle.is_empty() && head_rect.width() > tag_w + 140.0 {
+        paint_text(
+            painter,
+            subtitle,
+            bold(&ctx, 11.0),
+            MUTED_ON_WHITE,
+            Align2::RIGHT_CENTER,
+            pos2(head_rect.right() - 8.0, tag.center().y + 0.5),
+            head_rect.width() - tag_w - 32.0,
+        );
+    }
+
+    ui.add_space(4.0);
+    let panel = ui.available_rect_before_wrap();
+    if panel.height() < 60.0 {
+        return;
+    }
+    paint_panel(ui, panel);
+    ui.scope_builder(
+        UiBuilder::new().max_rect(panel.shrink2(vec2(14.0, 12.0))),
+        |ui| {
+            let mut visuals = egui::Visuals::dark();
+            visuals.override_text_color = Some(WHITE);
+            visuals.panel_fill = BLACK;
+            visuals.window_fill = BLACK;
+            visuals.faint_bg_color = OBSIDIAN;
+            visuals.extreme_bg_color = Color32::from_rgb(16, 16, 20);
+            visuals.selection.bg_fill = RED;
+            visuals.selection.stroke = Stroke::new(1.5_f32, WHITE);
+            visuals.widgets.noninteractive.bg_fill = BLACK;
+            visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, WHITE);
+            visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(72, 72, 82));
+            visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::ZERO;
+            visuals.widgets.inactive.bg_fill = OBSIDIAN;
+            visuals.widgets.inactive.weak_bg_fill = OBSIDIAN;
+            visuals.widgets.inactive.fg_stroke = Stroke::new(1.5_f32, WHITE);
+            visuals.widgets.inactive.bg_stroke = Stroke::new(1.5_f32, WHITE);
+            visuals.widgets.inactive.corner_radius = egui::CornerRadius::ZERO;
+            visuals.widgets.hovered.bg_fill = RED;
+            visuals.widgets.hovered.weak_bg_fill = RED;
+            visuals.widgets.hovered.fg_stroke = Stroke::new(1.5_f32, WHITE);
+            visuals.widgets.hovered.bg_stroke = Stroke::new(2.0_f32, WHITE);
+            visuals.widgets.hovered.corner_radius = egui::CornerRadius::ZERO;
+            visuals.widgets.active.bg_fill = RED_HOVER;
+            visuals.widgets.active.weak_bg_fill = RED_HOVER;
+            visuals.widgets.active.fg_stroke = Stroke::new(1.5_f32, WHITE);
+            visuals.widgets.active.bg_stroke = Stroke::new(2.0_f32, WHITE);
+            visuals.widgets.active.corner_radius = egui::CornerRadius::ZERO;
+            *ui.visuals_mut() = visuals;
+            ui.spacing_mut().button_padding = vec2(10.0, 5.0);
+            ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
+            egui::ScrollArea::vertical()
+                .id_salt(("phantom-framed-scroll", title))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    body(app, ui);
+                });
+        },
+    );
+    ui.advance_cursor_after_rect(panel);
+}
+
 /// Black card with a white outline and a black label tag; the CPU card also
 /// gets a red slanted backing shape offset to the upper left.
 fn draw_card(
