@@ -279,8 +279,15 @@ fn run() -> Result<(), String> {
         warning = skipped_warning.or(warning);
     }
     let selected_theme = forced_theme.or_else(|| {
-        if settings.launch_ricepack_name.is_some() {
-            None // A pack's base theme takes precedence over the RiceBowl rice.
+        // A user's own pack base theme takes precedence over the RiceBowl rice;
+        // RiceBowl's generated pack only carries an approximate base theme, so
+        // the live selection file (or env) wins there.
+        if settings
+            .launch_ricepack_name
+            .as_deref()
+            .is_some_and(|name| !name.starts_with("RiceBowl: "))
+        {
+            None
         } else {
             configured_theme()
         }

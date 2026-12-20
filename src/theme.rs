@@ -85,7 +85,7 @@ impl ThemeStyle {
     /// the other historical skins stay light whatever the desktop prefers.
     pub(crate) fn skin_dark(settings: &Settings) -> bool {
         match settings.theme {
-            Theme::Windows10 | Theme::Macos => {
+            Theme::Windows10 | Theme::Macos | Theme::Phantom => {
                 match settings.surface_hex.as_deref().and_then(parse_hex) {
                     Some(surface) => luminance(surface) < 0.18,
                     None => settings.prefers_dark(),
@@ -96,12 +96,16 @@ impl ThemeStyle {
     }
 
     pub fn from_settings(settings: &Settings) -> Self {
-        let skin_dark =
-            matches!(settings.theme, Theme::Windows10 | Theme::Macos) && Self::skin_dark(settings);
+        let skin_dark = matches!(
+            settings.theme,
+            Theme::Windows10 | Theme::Macos | Theme::Phantom
+        ) && Self::skin_dark(settings);
         let (dark, surface, text, accent, rounding) = match settings.theme {
             Theme::Windows10 if skin_dark => {
                 (true, (32, 32, 32), (255, 255, 255), (0, 120, 215), 0)
             }
+            Theme::Phantom if skin_dark => (true, (10, 10, 12), (255, 255, 255), (217, 4, 22), 0),
+            Theme::Phantom => (false, (245, 245, 245), (10, 10, 12), (217, 4, 22), 0),
             Theme::Macos if skin_dark => (true, (30, 30, 30), (230, 230, 230), (10, 132, 255), 9),
             Theme::System => (true, (25, 36, 51), (231, 237, 247), (130, 180, 255), 8),
             Theme::Windows98 => (false, (192, 192, 192), (0, 0, 0), (0, 0, 128), 0),
@@ -142,7 +146,11 @@ impl ThemeStyle {
             surface,
             text,
             dark,
-            rounding: settings.corner_radius.unwrap_or(rounding).min(16),
+            rounding: if settings.theme == Theme::Phantom {
+                0 // Hard corners are part of the look.
+            } else {
+                settings.corner_radius.unwrap_or(rounding).min(16)
+            },
             spacing: settings.ui_spacing.clamp(3.0, 16.0),
             font_scale: settings.font_scale.clamp(0.8, 1.5),
         }
@@ -186,6 +194,51 @@ impl ThemeStyle {
                 visuals.widgets.noninteractive.bg_stroke.color = Color32::from_rgb(137, 136, 123);
                 visuals.widgets.hovered.bg_fill = Color32::from_rgb(251, 249, 237);
                 visuals.widgets.active.bg_fill = self.accent;
+            }
+            Theme::Phantom => {
+                // Original noir-comic look: hard contours, flat fills, red accent.
+                let (card, border, muted) = if self.dark {
+                    (
+                        Color32::from_rgb(20, 20, 24),
+                        Color32::WHITE,
+                        Color32::from_rgb(184, 184, 192),
+                    )
+                } else {
+                    (
+                        Color32::WHITE,
+                        Color32::from_rgb(10, 10, 12),
+                        Color32::from_rgb(74, 74, 82),
+                    )
+                };
+                let hover = Color32::from_rgb(255, 31, 51);
+                visuals.override_text_color = None;
+                visuals.weak_text_color = Some(muted);
+                visuals.extreme_bg_color = card;
+                visuals.faint_bg_color = card;
+                visuals.window_stroke = egui::Stroke::new(2.0_f32, border);
+                visuals.selection.bg_fill = self.accent;
+                visuals.selection.stroke = egui::Stroke::new(1.0_f32, Color32::WHITE);
+                let w = &mut visuals.widgets;
+                w.noninteractive.bg_fill = self.surface;
+                w.noninteractive.weak_bg_fill = self.surface;
+                w.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, border);
+                w.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, self.text);
+                w.inactive.bg_fill = card;
+                w.inactive.weak_bg_fill = card;
+                w.inactive.bg_stroke = egui::Stroke::new(1.5_f32, border);
+                w.inactive.fg_stroke = egui::Stroke::new(1.0_f32, self.text);
+                w.open.bg_fill = card;
+                w.open.weak_bg_fill = card;
+                w.open.bg_stroke = egui::Stroke::new(1.5_f32, border);
+                w.open.fg_stroke = egui::Stroke::new(1.0_f32, self.text);
+                w.hovered.bg_fill = hover;
+                w.hovered.weak_bg_fill = hover;
+                w.hovered.bg_stroke = egui::Stroke::new(2.0_f32, border);
+                w.hovered.fg_stroke = egui::Stroke::new(1.5_f32, Color32::WHITE);
+                w.active.bg_fill = self.accent;
+                w.active.weak_bg_fill = self.accent;
+                w.active.bg_stroke = egui::Stroke::new(2.0_f32, border);
+                w.active.fg_stroke = egui::Stroke::new(1.5_f32, Color32::WHITE);
             }
             Theme::Windows10 if self.dark => {
                 let p = ten_palette(true);
@@ -306,6 +359,10 @@ impl ThemeStyle {
             visuals.selection.stroke.color = readable_text(color);
         }
         let rounding = egui::CornerRadius::same(self.rounding);
+        if settings.theme == Theme::Phantom {
+            visuals.window_corner_radius = egui::CornerRadius::ZERO;
+            visuals.menu_corner_radius = egui::CornerRadius::ZERO;
+        }
         visuals.widgets.noninteractive.corner_radius = rounding;
         visuals.widgets.inactive.corner_radius = rounding;
         visuals.widgets.hovered.corner_radius = rounding;
@@ -714,10 +771,10 @@ mod tests {
     }
 
     #[test]
-    fn dark_mode_only_affects_windows10_and_macos() {
+    fn dark_mode_only_affects_windows10_macos_and_phantom() {
         for theme in Theme::ALL {
             let style = ThemeStyle::from_settings(&dark_settings(theme));
-            let expected = matches!(theme, Theme::Windows10 | Theme::Macos);
+            let expected = matches!(theme, Theme::Windows10 | Theme::Macos | Theme::Phantom);
             // The System preset is dark by design, independent of the mode.
             if theme != Theme::System {
                 assert_eq!(style.dark, expected, "{}", theme.label());
@@ -819,5 +876,35 @@ mod tests {
         let xp = dark_settings(Theme::XpLuna);
         ThemeStyle::from_settings(&xp).apply(&ctx, &xp);
         assert!(!ctx.style().visuals.dark_mode);
+    }
+
+    #[test]
+    fn phantom_visuals_are_hard_edged_and_red() {
+        let ctx = egui::Context::default();
+        let mut dark = dark_settings(Theme::Phantom);
+        dark.corner_radius = Some(12);
+        ThemeStyle::from_settings(&dark).apply(&ctx, &dark);
+        let v = ctx.style().visuals.clone();
+        assert!(v.dark_mode);
+        assert_eq!(v.panel_fill, Color32::from_rgb(10, 10, 12));
+        assert_eq!(v.extreme_bg_color, Color32::from_rgb(20, 20, 24));
+        assert_eq!(v.selection.bg_fill, Color32::from_rgb(217, 4, 22));
+        assert_eq!(v.widgets.active.bg_fill, Color32::from_rgb(217, 4, 22));
+        assert_eq!(v.widgets.hovered.bg_fill, Color32::from_rgb(255, 31, 51));
+        assert_eq!(v.widgets.active.bg_stroke.color, Color32::WHITE);
+        assert_eq!(v.widgets.inactive.corner_radius, egui::CornerRadius::ZERO);
+        assert_eq!(v.window_corner_radius, egui::CornerRadius::ZERO);
+        let mut light = dark_settings(Theme::Phantom);
+        light.color_mode = crate::config::ColorMode::Light;
+        ThemeStyle::from_settings(&light).apply(&ctx, &light);
+        let v = ctx.style().visuals.clone();
+        assert!(!v.dark_mode);
+        assert_eq!(v.panel_fill, Color32::from_rgb(245, 245, 245));
+        assert_eq!(v.extreme_bg_color, Color32::WHITE);
+        assert_eq!(v.widgets.active.bg_fill, Color32::from_rgb(217, 4, 22));
+        assert_eq!(
+            v.widgets.inactive.bg_stroke.color,
+            Color32::from_rgb(10, 10, 12)
+        );
     }
 }

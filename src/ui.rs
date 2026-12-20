@@ -568,6 +568,53 @@ impl TaskottoApp {
         self
     }
 
+    /// Re-reads the live RiceBowl rice when the window gains focus (no timer,
+    /// no polling) and re-applies the look only if it actually changed.
+    fn follow_live_rice(&mut self, ctx: &egui::Context) {
+        let focused = ctx.input(|input| input.viewport().focused).unwrap_or(false);
+        let id = egui::Id::new("taskotto-live-rice-focus");
+        let was_focused = ctx.data_mut(|data| data.get_temp::<bool>(id).unwrap_or(false));
+        if focused == was_focused {
+            return;
+        }
+        ctx.data_mut(|data| data.insert_temp(id, focused));
+        if !focused {
+            return;
+        }
+        let user_pack = self.settings.launch_ricepack_name.is_some()
+            && self
+                .ricepack_watcher
+                .as_ref()
+                .is_none_or(|watcher| !watcher.applied.name.starts_with("RiceBowl: "));
+        let pinned = self
+            .ricepack_watcher
+            .as_ref()
+            .is_some_and(|watcher| watcher.forced_theme.is_some());
+        // Only a look that came from the environment/RiceBowl follows it; a
+        // look the user picked in Settings (which clears the marker) stays.
+        let follows =
+            self.settings.launch_theme_original.is_some() || self.settings.theme == Theme::System;
+        if user_pack || pinned || !follows {
+            return;
+        }
+        let Some(theme) = crate::config::configured_theme() else {
+            return;
+        };
+        if theme == self.settings.theme {
+            return;
+        }
+        self.settings.theme = theme;
+        if theme == Theme::Windows98 {
+            self.page = Page::Applications;
+        } else if self.page == Page::Applications {
+            self.page = Page::Processes;
+        }
+        apply_theme(ctx, &self.settings);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(!own_window_frame(theme)));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(window_title(theme).to_owned()));
+        ctx.request_repaint();
+    }
+
     fn maybe_reload_ricepack(&mut self, ctx: &egui::Context) {
         let Some(watcher) = self.ricepack_watcher.as_mut() else {
             return;
@@ -599,6 +646,10 @@ impl TaskottoApp {
         self.settings.reset_ricepack_appearance();
         pack.apply(&mut self.settings);
         if let Some(theme) = watcher.forced_theme {
+            self.settings.theme = theme;
+        } else if pack.name.starts_with("RiceBowl: ")
+            && let Some(theme) = crate::config::configured_theme()
+        {
             self.settings.theme = theme;
         }
         self.theme_accent_input = self.settings.accent_hex.clone().unwrap_or_default();
@@ -2843,6 +2894,7 @@ impl eframe::App for TaskottoApp {
         {
             apply_theme(ctx, &self.settings);
         }
+        self.follow_live_rice(ctx);
         self.accept_snapshots();
         self.maybe_reload_ricepack(ctx);
         ctx.input(|input| {

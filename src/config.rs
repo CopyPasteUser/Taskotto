@@ -17,14 +17,21 @@ pub enum Theme {
     FrutigerAero,
     Chromeos,
     Macos,
+    Phantom,
 }
 
 impl Theme {
     /// Offered in the picker: the released rices (RiceBowl Phase 2U) and the
     /// neutral System look. The others stay supported but hidden.
-    pub const OFFERED: [Self; 4] = [Self::System, Self::XpLuna, Self::Windows10, Self::Macos];
+    pub const OFFERED: [Self; 5] = [
+        Self::System,
+        Self::XpLuna,
+        Self::Windows10,
+        Self::Macos,
+        Self::Phantom,
+    ];
 
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::System,
         Self::Windows98,
         Self::XpLuna,
@@ -33,6 +40,7 @@ impl Theme {
         Self::FrutigerAero,
         Self::Chromeos,
         Self::Macos,
+        Self::Phantom,
     ];
 
     pub fn label(self) -> &'static str {
@@ -45,6 +53,7 @@ impl Theme {
             Self::FrutigerAero => "Frutiger Aero",
             Self::Chromeos => "ChromeOS",
             Self::Macos => "Mac",
+            Self::Phantom => "Phantom",
         }
     }
 
@@ -63,6 +72,7 @@ impl Theme {
             "frutiger-aero" | "frutigeraero" | "aero" => Some(Self::FrutigerAero),
             "chromeos" | "chrome-os" | "chrome" => Some(Self::Chromeos),
             "macos" | "mac-os" | "mac" | "macrice" => Some(Self::Macos),
+            "phantom" | "noir" | "noir-comic" => Some(Self::Phantom),
             _ => None,
         }
     }
@@ -287,7 +297,8 @@ impl Settings {
     /// Whether the desktop asks for a dark scheme (RicePack mode, then the portal value
     /// published by `system_scheme`, which also honours `RICEBOWL_COLOR_SCHEME`).
     pub fn prefers_dark(&self) -> bool {
-        let scheme = crate::system_scheme::cached().map(|dark| if dark { "prefer-dark" } else { "prefer-light" });
+        let scheme = crate::system_scheme::cached()
+            .map(|dark| if dark { "prefer-dark" } else { "prefer-light" });
         self.color_mode.resolve(scheme)
     }
 }
@@ -505,11 +516,79 @@ impl Settings {
     }
 }
 
-pub fn configured_theme() -> Option<Theme> {
+/// Maps a RiceBowl recipe id to the matching look; unknown recipes say nothing.
+pub fn theme_for_recipe(id: &str) -> Option<Theme> {
+    match id {
+        "win10" => Some(Theme::Windows10),
+        "xp-luna-columns" | "xp-luna" => Some(Theme::XpLuna),
+        "meridian" => Some(Theme::Macos),
+        "phantom" => Some(Theme::Phantom),
+        _ => None,
+    }
+}
+
+/// Strictly parses the RiceBowl selection file and maps its `active` recipe.
+pub(crate) fn theme_from_active_recipe(text: &str) -> Option<Theme> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    let id = value.as_object()?.get("active")?.as_str()?;
+    let valid = (2..=32).contains(&id.len())
+        && id.as_bytes()[0].is_ascii_lowercase()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if valid { theme_for_recipe(id) } else { None }
+}
+
+pub(crate) fn active_recipe_path() -> Option<PathBuf> {
+    if let Some(base) = env::var_os("XDG_CONFIG_HOME").filter(|value| !value.is_empty()) {
+        let base = PathBuf::from(base);
+        if base.is_absolute() {
+            return Some(base.join("ricebowl/recipes/.active-recipe"));
+        }
+    }
+    let home = env::var_os("HOME")?;
+    Some(PathBuf::from(home).join(".config/ricebowl/recipes/.active-recipe"))
+}
+
+/// Reads the selection file only if it is a private regular file of the
+/// current user (no symlink, no group/other access, at most 2 KiB).
+pub(crate) fn read_active_recipe_at(path: &Path) -> Option<String> {
+    use std::io::Read;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    let meta = file.metadata().ok()?;
+    // SAFETY: geteuid has no preconditions and cannot fail.
+    let euid = unsafe { libc::geteuid() };
+    if !meta.is_file() || meta.uid() != euid || meta.mode() & 0o077 != 0 || meta.len() > 2048 {
+        return None;
+    }
+    let mut text = String::new();
+    file.take(2049).read_to_string(&mut text).ok()?;
+    (text.len() <= 2048).then_some(text)
+}
+
+/// Resolution for the `system` skin: explicit env first, then the live
+/// RiceBowl selection file. Both sources are injectable for tests.
+pub(crate) fn detect_theme_from(
+    var: impl Fn(&str) -> Option<String>,
+    read_active: impl Fn() -> Option<String>,
+) -> Option<Theme> {
     // RiceBowl may opt in by exporting either of these when starting Taskotto.
     ["RICEBOWL_RICE", "RICEBOWL_THEME"]
         .iter()
-        .find_map(|key| env::var(key).ok().and_then(|value| Theme::parse(&value)))
+        .find_map(|key| var(key).and_then(|value| Theme::parse(&value)))
+        .or_else(|| read_active().as_deref().and_then(theme_from_active_recipe))
+}
+
+pub fn configured_theme() -> Option<Theme> {
+    detect_theme_from(
+        |key| env::var(key).ok(),
+        || read_active_recipe_at(&active_recipe_path()?),
+    )
 }
 
 pub fn is_hex_color(text: &str) -> bool {
@@ -754,10 +833,110 @@ mod offered_tests {
     fn only_released_rices_are_offered_and_all_remain_known() {
         assert_eq!(
             Theme::OFFERED,
-            [Theme::System, Theme::XpLuna, Theme::Windows10, Theme::Macos]
+            [
+                Theme::System,
+                Theme::XpLuna,
+                Theme::Windows10,
+                Theme::Macos,
+                Theme::Phantom
+            ]
         );
         for theme in Theme::OFFERED {
             assert!(Theme::ALL.contains(&theme));
         }
+    }
+}
+
+#[cfg(test)]
+mod active_recipe_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn json(active: &str) -> String {
+        format!(r#"{{"schema_version":2,"active":"{active}","previous":"phantom"}}"#)
+    }
+
+    fn dir(tag: &str) -> PathBuf {
+        let dir = env::temp_dir().join(format!(
+            "taskotto-active-{tag}-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn phantom_parses_labels_and_roundtrips() {
+        for name in ["phantom", "Noir", "noir_comic"] {
+            assert_eq!(Theme::parse(name), Some(Theme::Phantom), "{name}");
+        }
+        assert_eq!(Theme::Phantom.label(), "Phantom");
+        assert!(Theme::OFFERED.contains(&Theme::Phantom));
+        let settings = Settings {
+            theme: Theme::Phantom,
+            ..Settings::default()
+        };
+        let text = toml::to_string(&settings).unwrap();
+        assert!(text.contains("theme = \"phantom\""));
+        let back: Settings = toml::from_str(&text).unwrap();
+        assert_eq!(back.theme, Theme::Phantom);
+    }
+
+    #[test]
+    fn recipe_ids_map_to_looks() {
+        for (id, theme) in [
+            ("phantom", Theme::Phantom),
+            ("win10", Theme::Windows10),
+            ("xp-luna", Theme::XpLuna),
+            ("xp-luna-columns", Theme::XpLuna),
+            ("meridian", Theme::Macos),
+        ] {
+            assert_eq!(theme_from_active_recipe(&json(id)), Some(theme), "{id}");
+        }
+        assert_eq!(theme_from_active_recipe(&json("other")), None);
+        assert_eq!(theme_from_active_recipe(&json("Phantom")), None);
+        assert_eq!(theme_from_active_recipe("{\"active\":1}"), None);
+        assert_eq!(theme_from_active_recipe("not json"), None);
+    }
+
+    #[test]
+    fn env_beats_file_and_file_is_the_live_source() {
+        let file = || Some(json("phantom"));
+        assert_eq!(detect_theme_from(|_| None, file), Some(Theme::Phantom));
+        let env = |key: &str| (key == "RICEBOWL_RICE").then(|| "win10".to_string());
+        assert_eq!(detect_theme_from(env, file), Some(Theme::Windows10));
+        assert_eq!(detect_theme_from(|_| None, || None), None);
+        assert_eq!(detect_theme_from(|_| None, || Some(json("zzz"))), None);
+    }
+
+    #[test]
+    fn unsafe_files_are_ignored() {
+        let dir = dir("files");
+        let ok = dir.join("ok");
+        fs::write(&ok, json("phantom")).unwrap();
+        fs::set_permissions(&ok, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(
+            read_active_recipe_at(&ok)
+                .as_deref()
+                .and_then(theme_from_active_recipe),
+            Some(Theme::Phantom)
+        );
+        let open = dir.join("open");
+        fs::write(&open, json("phantom")).unwrap();
+        fs::set_permissions(&open, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(read_active_recipe_at(&open).is_none());
+        let big = dir.join("big");
+        fs::write(&big, format!("{}{}", json("phantom"), " ".repeat(3000))).unwrap();
+        fs::set_permissions(&big, fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(read_active_recipe_at(&big).is_none());
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(&ok, &link).unwrap();
+        assert!(read_active_recipe_at(&link).is_none());
+        assert!(read_active_recipe_at(&dir.join("missing")).is_none());
+        let _ = fs::remove_dir_all(dir);
     }
 }
