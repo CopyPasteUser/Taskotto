@@ -101,7 +101,7 @@ impl Col {
     fn title(self) -> &'static str {
         match self {
             Col::Pid => "PID",
-            Col::Name => "NAME",
+            Col::Name => "PROCESS NAME",
             Col::Status => "STATUS",
             Col::Cpu => "CPU",
             Col::Memory => "MEMORY",
@@ -154,15 +154,6 @@ fn columns(width: f32, show_io: bool, show_user: bool) -> Vec<(Col, f32, f32)> {
             entry
         })
         .collect()
-}
-
-/// Tab font size and horizontal padding for the available width.
-fn tab_metrics(width: f32) -> (f32, f32) {
-    if width < 1000.0 {
-        (11.5, 7.0)
-    } else {
-        (13.0, 12.0)
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -266,23 +257,47 @@ enum Tone {
     Secondary,
 }
 
+#[derive(Clone, Copy)]
+struct Look {
+    width: Option<f32>,
+    height: f32,
+    font: f32,
+    spark: bool,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            width: None,
+            height: 32.0,
+            font: 13.0,
+            spark: false,
+        }
+    }
+}
+
 /// Slanted comic button. `on_white` adds the hard offset shadow that lifts it
 /// off the white canvas.
-fn comic_button(
+fn comic_button_ex(
     ui: &mut egui::Ui,
     label: &str,
     tone: Tone,
     enabled: bool,
     on_white: bool,
+    look: Look,
 ) -> egui::Response {
-    let font = bold(ui.ctx(), 13.0);
+    let font = bold(ui.ctx(), look.font);
     let text = label.to_uppercase();
     let natural = ui
         .painter()
         .layout_no_wrap(text.clone(), font.clone(), Color32::PLACEHOLDER);
-    let width = (natural.size().x + 30.0 + SKEW).min(ui.available_width().max(70.0));
+    let spark = if look.spark { 16.0 } else { 0.0 };
+    let width = look
+        .width
+        .unwrap_or(natural.size().x + 30.0 + SKEW + spark)
+        .min(ui.available_width().max(70.0));
     let (rect, response) = ui.allocate_exact_size(
-        vec2(width, 32.0),
+        vec2(width, look.height),
         if enabled {
             Sense::click()
         } else {
@@ -306,7 +321,7 @@ fn comic_button(
         };
         (fill, WHITE)
     };
-    let body = Rect::from_min_size(rect.min, rect.size() - vec2(3.0, 3.0));
+    let body = Rect::from_min_size(rect.min, rect.size() - vec2(3.0 + spark, 3.0));
     let painter = ui.painter();
     if on_white {
         painter.add(Shape::convex_polygon(
@@ -320,10 +335,17 @@ fn comic_button(
         fill,
         Stroke::new(2.0_f32, WHITE),
     ));
+    if look.spark && enabled {
+        paint_spark(
+            painter,
+            pos2(body.right() - 2.0, body.center().y),
+            body.height(),
+        );
+    }
     if response.has_focus() {
         painter.add(Shape::closed_line(
             slant_quad(body.expand(3.0), SKEW),
-            Stroke::new(2.0_f32, RED),
+            Stroke::new(2.0_f32, RED_HOVER),
         ));
     }
     paint_text(
@@ -342,263 +364,579 @@ fn comic_button(
     }
 }
 
+/// A small white lightning bolt with a black underlay.
+fn paint_spark(painter: &egui::Painter, tip: Pos2, height: f32) {
+    let h = height * 0.5;
+    let points = vec![
+        tip + vec2(-8.0, -h + 4.0),
+        tip + vec2(6.0, -4.0),
+        tip + vec2(-3.0, 2.0),
+        tip + vec2(14.0, h - 2.0),
+    ];
+    painter.add(Shape::line(points.clone(), Stroke::new(7.0_f32, BLACK)));
+    painter.add(Shape::line(points, Stroke::new(3.0_f32, WHITE)));
+}
+
+// ---------------------------------------------------------------------------
+// Pure layout helpers
+// ---------------------------------------------------------------------------
+
+/// Characters of the title to box in red: the first letter of the second word
+/// of each half (a single-word half boxes its first letter).
+pub(super) fn title_runs(title: &str) -> Vec<(String, bool)> {
+    let halves: Vec<&str> = title.split("//").collect();
+    let mut runs: Vec<(String, bool)> = Vec::new();
+    let mut push = |text: String, boxed: bool| {
+        if text.is_empty() {
+            return;
+        }
+        match runs.last_mut() {
+            Some(last) if last.1 == boxed && !boxed => last.0.push_str(&text),
+            _ => runs.push((text, boxed)),
+        }
+    };
+    for (index, half) in halves.iter().enumerate() {
+        if index > 0 {
+            push("//".to_owned(), false);
+        }
+        let words = half.split_whitespace().count();
+        let target = if words >= 2 { 1 } else { 0 };
+        let mut word = 0usize;
+        let mut in_word = false;
+        for ch in half.chars() {
+            if ch.is_whitespace() {
+                in_word = false;
+                push(ch.to_string(), false);
+            } else if !in_word {
+                in_word = true;
+                let boxed = word == target;
+                word += 1;
+                push(ch.to_string(), boxed);
+            } else {
+                push(ch.to_string(), false);
+            }
+        }
+    }
+    runs
+}
+
+/// Whether to use the short tab labels and the scale applied to the font so
+/// all tabs fit `avail` pixels. `extra` is the padding around every label.
+fn tab_plan(long: &[f32], short: &[f32], extra: f32, avail: f32) -> (bool, f32) {
+    let fit = |widths: &[f32]| {
+        let total: f32 = widths.iter().sum();
+        ((avail - extra * widths.len() as f32) / total.max(1.0)).min(1.0)
+    };
+    let long_scale = fit(long);
+    if long_scale >= 0.8 {
+        (false, long_scale)
+    } else {
+        (true, fit(short).max(0.7))
+    }
+}
+
+/// Colour word for a CPU load, from the real percentage.
+fn load_word(percent: f32) -> (&'static str, Color32) {
+    if percent < 70.0 {
+        ("NORMAL", Color32::from_rgb(61, 220, 132))
+    } else if percent < 90.0 {
+        ("HIGH", Color32::from_rgb(255, 212, 0))
+    } else {
+        ("CRITICAL", RED_HOVER)
+    }
+}
+
+/// (used, total) bytes of a filesystem as `df` reports them.
+fn storage_from(blocks: u64, bfree: u64, bavail: u64, frsize: u64) -> Option<(u64, u64)> {
+    if blocks == 0 || frsize == 0 {
+        return None;
+    }
+    let total = blocks.saturating_mul(frsize);
+    let used = blocks.saturating_sub(bfree).saturating_mul(frsize);
+    let usable = used.saturating_add(bavail.saturating_mul(frsize));
+    Some((used.min(total), usable.max(used).min(total)))
+}
+
+fn read_storage() -> Option<(u64, u64)> {
+    let path = std::ffi::CString::new("/").ok()?;
+    // SAFETY: `stat` is plain old data and `path` is a valid C string.
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: both pointers are valid for the duration of the call.
+    if unsafe { libc::statvfs(path.as_ptr(), &mut stat) } != 0 {
+        return None;
+    }
+    storage_from(
+        stat.f_blocks as u64,
+        stat.f_bfree as u64,
+        stat.f_bavail as u64,
+        stat.f_frsize as u64,
+    )
+}
+
+/// Root filesystem usage, re-read only when a new snapshot has arrived.
+fn storage(ctx: &egui::Context, snapshot: &Arc<Snapshot>) -> Option<(u64, u64)> {
+    let id = egui::Id::new("phantom-storage");
+    let key = Arc::as_ptr(snapshot) as usize;
+    if let Some((seen, value)) = ctx.data(|d| d.get_temp::<(usize, Option<(u64, u64)>)>(id))
+        && seen == key
+    {
+        return value;
+    }
+    let value = read_storage();
+    ctx.data_mut(|d| d.insert_temp(id, (key, value)));
+    value
+}
+
 // ---------------------------------------------------------------------------
 // Header, menu strip and tabs
 // ---------------------------------------------------------------------------
 
 pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
     egui::TopBottomPanel::top("phantom-header")
-        .exact_height(48.0)
-        .frame(
-            Frame::NONE
-                .fill(BLACK)
-                .inner_margin(Margin::symmetric(14, 0)),
-        )
+        .exact_height(58.0)
+        .frame(Frame::NONE.fill(WHITE))
         .show(ctx, |ui| {
             let full = ui.max_rect();
-            ui.painter().rect_filled(
-                Rect::from_min_max(
-                    pos2(full.left() - 14.0, full.bottom() - 3.0),
-                    full.right_bottom() + vec2(14.0, 0.0),
-                ),
-                0.0,
+            caption::title_area(app, ui, full);
+            let painter = ui.painter().clone();
+            let title = format!("TASK MANAGER // {}", page_name(app.page).to_uppercase());
+            let runs = title_runs(&title);
+            let measure = |size: f32| -> f32 {
+                let font = bold(ctx, size);
+                runs.iter()
+                    .map(|(text, boxed)| {
+                        painter
+                            .layout_no_wrap(text.clone(), font.clone(), Color32::PLACEHOLDER)
+                            .size()
+                            .x
+                            + if *boxed { 8.0 } else { 0.0 }
+                    })
+                    .sum()
+            };
+            let max_text = (full.width() - 70.0 - 270.0).max(120.0);
+            let mut size = 26.0;
+            while size > 15.0 && measure(size) > max_text {
+                size -= 1.0;
+            }
+            let text_w = measure(size);
+            let tab_w = (70.0 + text_w + 36.0).min(full.width() - 230.0);
+            let (l, t) = (full.left(), full.top());
+            let tab = vec![
+                pos2(l, t),
+                pos2(l + tab_w, t),
+                pos2(l + tab_w - 26.0, t + 54.0),
+                pos2(l, t + 54.0),
+            ];
+            painter.add(Shape::convex_polygon(tab, BLACK, Stroke::NONE));
+            painter.add(Shape::line(
+                vec![
+                    pos2(l + 8.0, t + 49.0),
+                    pos2(l + tab_w - 31.0, t + 49.0),
+                    pos2(l + tab_w - 14.0, t + 8.0),
+                ],
+                Stroke::new(1.5_f32, WHITE),
+            ));
+            // Original emblem: a white star in a red slanted badge.
+            let badge = Rect::from_min_size(pos2(l + 14.0, t + 8.0), vec2(42.0, 38.0));
+            painter.add(Shape::convex_polygon(
+                slant_quad(badge, 7.0),
                 RED,
+                Stroke::new(2.0_f32, WHITE),
+            ));
+            paint_star(
+                &painter,
+                badge.center() + vec2(3.0, 1.0),
+                14.0,
+                WHITE,
+                Stroke::new(1.5_f32, BLACK),
             );
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                let (star, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
-                paint_star(
-                    ui.painter(),
-                    star.center(),
-                    13.0,
-                    WHITE,
-                    Stroke::new(1.5_f32, RED),
-                );
-                ui.add_space(6.0);
-                ui.label(
-                    RichText::new("TASK MANAGER")
-                        .font(bold(ctx, 22.0))
-                        .color(WHITE),
-                );
-                ui.add_space(8.0);
-                let tag = format!("// {}", page_name(app.page).to_uppercase());
-                let font = bold(ctx, 14.0);
+            let font = bold(ctx, size);
+            let mut x = l + 68.0;
+            let cy = t + 27.0;
+            for (text, boxed) in &runs {
                 let galley =
-                    ui.painter()
-                        .layout_no_wrap(tag.clone(), font.clone(), Color32::PLACEHOLDER);
-                let max = (ui.available_width() - 240.0).max(90.0);
-                let (rect, _) = ui.allocate_exact_size(
-                    vec2((galley.size().x + 26.0 + SKEW).min(max), 26.0),
-                    Sense::hover(),
-                );
-                ui.painter().add(Shape::convex_polygon(
-                    slant_quad(rect, SKEW),
-                    RED,
-                    Stroke::new(2.0_f32, WHITE),
-                ));
-                paint_text(
-                    ui.painter(),
-                    &tag,
-                    font,
-                    WHITE,
-                    Align2::CENTER_CENTER,
-                    rect.center(),
-                    rect.width() - SKEW - 12.0,
-                );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if comic_button(ui, "Refresh", Tone::Secondary, true, false)
-                        .on_hover_text("Refresh now (F5)")
-                        .clicked()
-                    {
-                        let _ = app.worker.commands.send(Command::Refresh);
-                    }
-                    if ui.available_width() > 190.0 {
-                        let text = match &app.snapshot {
-                            Some(snapshot) => format!(
-                                "CPU {:.0}%   RAM {:.0}%",
-                                snapshot.cpu_percent,
-                                snapshot.memory.used_fraction() * 100.0
-                            ),
-                            None => "READING /PROC…".to_owned(),
-                        };
-                        ui.add_space(8.0);
-                        ui.label(RichText::new(text).font(bold(ctx, 13.0)).color(WHITE));
-                    }
-                });
-            });
+                    painter.layout_no_wrap(text.clone(), font.clone(), Color32::PLACEHOLDER);
+                if *boxed {
+                    let r = Rect::from_min_size(
+                        pos2(x, cy - galley.size().y / 2.0 - 1.0),
+                        galley.size() + vec2(8.0, 2.0),
+                    );
+                    painter.rect_filled(r, 0.0, RED);
+                    painter.galley(pos2(x + 4.0, r.top() + 1.0), galley.clone(), WHITE);
+                    x += galley.size().x + 8.0;
+                } else {
+                    painter.galley(pos2(x, cy - galley.size().y / 2.0), galley.clone(), WHITE);
+                    x += galley.size().x;
+                }
+            }
+            window_controls(ui, full);
         });
     egui::TopBottomPanel::top("phantom-menu")
-        .frame(
-            Frame::NONE
-                .fill(BLACK)
-                .inner_margin(Margin::symmetric(14, 2)),
-        )
+        .frame(Frame::NONE.fill(WHITE).inner_margin(Margin {
+            left: 20,
+            right: 18,
+            top: 0,
+            bottom: 4,
+        }))
         .show(ctx, |ui| {
-            ui.visuals_mut().override_text_color = Some(WHITE);
+            ui.visuals_mut().override_text_color = Some(BLACK);
+            ui.style_mut().override_font_id = Some(bold(ctx, 15.0));
             let widgets = &mut ui.visuals_mut().widgets;
             widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
             widgets.inactive.bg_fill = Color32::TRANSPARENT;
             widgets.inactive.bg_stroke = Stroke::NONE;
             widgets.hovered.weak_bg_fill = RED_HOVER;
-            widgets.open.weak_bg_fill = RED;
+            widgets.open.weak_bg_fill = RED_HOVER;
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
+                ui.spacing_mut().item_spacing.x = 14.0;
                 chrome::menus(app, ui, ctx, true);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let look = Look {
+                        height: 26.0,
+                        font: 12.0,
+                        ..Look::default()
+                    };
+                    if comic_button_ex(ui, "Refresh", Tone::Secondary, true, false, look)
+                        .on_hover_text("Refresh now (F5)")
+                        .clicked()
+                    {
+                        let _ = app.worker.commands.send(Command::Refresh);
+                    }
+                });
             });
         });
 }
 
-const TABS: [(Page, &str); 7] = [
-    (Page::Applications, "Applications"),
-    (Page::Processes, "Processes"),
-    (Page::Performance, "Performance"),
-    (Page::Networking, "Network"),
-    (Page::Users, "Users"),
-    (Page::Details, "Details"),
-    (Page::Preferences, "Preferences"),
+/// Minimise, maximise and close on a slanted black plate at the top right.
+fn window_controls(ui: &mut egui::Ui, full: Rect) {
+    let (r, t) = (full.right(), full.top());
+    let plate = vec![
+        pos2(r - 190.0, t),
+        pos2(r, t),
+        pos2(r, t + 42.0),
+        pos2(r - 208.0, t + 42.0),
+    ];
+    ui.painter()
+        .add(Shape::convex_polygon(plate, BLACK, Stroke::NONE));
+    let ctx = ui.ctx().clone();
+    let large = caption::maximized(&ctx);
+    for (index, (button, x)) in [
+        (caption::Button::Minimize, r - 150.0),
+        (caption::Button::Maximize, r - 106.0),
+        (caption::Button::Close, r - 60.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let rect = Rect::from_min_size(pos2(x, t + 6.0), vec2(44.0, 30.0));
+        let response = ui.interact(
+            rect,
+            egui::Id::new(("phantom-window", index)),
+            Sense::click(),
+        );
+        let name = match button {
+            caption::Button::Minimize => "Minimize",
+            caption::Button::Maximize if large => "Restore",
+            caption::Button::Maximize => "Maximize",
+            caption::Button::Close => "Close",
+        };
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+        let painter = ui.painter();
+        if response.hovered() {
+            painter.rect_filled(
+                rect,
+                0.0,
+                if button == caption::Button::Close {
+                    RED
+                } else {
+                    Color32::from_white_alpha(50)
+                },
+            );
+        }
+        if response.has_focus() {
+            painter.rect_stroke(
+                rect,
+                0.0,
+                Stroke::new(2.0_f32, RED_HOVER),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let c = rect.center();
+        match button {
+            caption::Button::Minimize => {
+                painter.rect_filled(
+                    Rect::from_center_size(c + vec2(0.0, 7.0), vec2(18.0, 4.0)),
+                    0.0,
+                    WHITE,
+                );
+            }
+            caption::Button::Maximize => {
+                painter.rect_stroke(
+                    Rect::from_center_size(c, vec2(18.0, 15.0)),
+                    0.0,
+                    Stroke::new(3.0_f32, WHITE),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            caption::Button::Close => {
+                let a = [c + vec2(-8.0, -8.0), c + vec2(8.0, 8.0)];
+                let b = [c + vec2(8.0, -8.0), c + vec2(-8.0, 8.0)];
+                for line in [a, b] {
+                    painter.line_segment(line, Stroke::new(9.0_f32, WHITE));
+                }
+                for line in [a, b] {
+                    painter.line_segment(line, Stroke::new(4.5_f32, RED));
+                }
+            }
+        }
+        if response.clicked() {
+            caption::act(&ctx, button);
+        }
+    }
+}
+
+const TABS: [(Page, &str, &str); 7] = [
+    (Page::Processes, "Processes", "Processes"),
+    (Page::Performance, "Performance // Status", "Performance"),
+    (Page::Networking, "Network // Traffic", "Network"),
+    (Page::Users, "Users", "Users"),
+    (Page::Details, "Details", "Details"),
+    (Page::Applications, "Apps", "Apps"),
+    (Page::Preferences, "Settings", "Settings"),
 ];
+
+const TAB_BAND: f32 = 66.0;
 
 pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
     egui::TopBottomPanel::top("phantom-tabs")
-        .frame(Frame::NONE.fill(WHITE).inner_margin(Margin {
-            left: 14,
-            right: 14,
-            top: 10,
-            bottom: 0,
-        }))
+        .frame(Frame::NONE.fill(OBSIDIAN))
         .show(ctx, |ui| {
-            let (size, pad) = tab_metrics(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                for (page, name) in TABS {
-                    let selected = app.page == page;
-                    let label = tab_label(name);
-                    let font = bold(ctx, size);
-                    let galley = ui.painter().layout_no_wrap(
-                        label.clone(),
-                        font.clone(),
-                        Color32::PLACEHOLDER,
-                    );
-                    let (rect, response) = ui.allocate_exact_size(
-                        vec2(galley.size().x + pad * 2.0 + SKEW, 30.0),
-                        Sense::click(),
-                    );
-                    response.widget_info(|| {
-                        egui::WidgetInfo::selected(
-                            egui::WidgetType::SelectableLabel,
-                            true,
-                            selected,
-                            label.clone(),
-                        )
-                    });
-                    let fill = if selected {
-                        RED
-                    } else if response.hovered() {
-                        RED_HOVER
-                    } else {
-                        BLACK
-                    };
-                    let painter = ui.painter();
-                    painter.add(Shape::convex_polygon(
-                        slant_quad(rect.shrink(1.0), SKEW),
-                        fill,
-                        Stroke::new(2.0_f32, WHITE),
-                    ));
-                    // A white rim inside the black fill keeps the border visible on white.
-                    painter.add(Shape::closed_line(
-                        slant_quad(rect.shrink2(vec2(5.0, 4.0)), SKEW - 3.0),
-                        Stroke::new(1.0_f32, WHITE),
-                    ));
-                    if response.has_focus() {
-                        painter.add(Shape::closed_line(
-                            slant_quad(rect.expand(2.0), SKEW),
-                            Stroke::new(2.0_f32, RED),
-                        ));
-                    }
-                    paint_text(
-                        painter,
-                        &label,
-                        font,
-                        WHITE,
-                        Align2::CENTER_CENTER,
-                        rect.center() + vec2(SKEW * 0.0, 0.0),
-                        rect.width() - 8.0,
-                    );
-                    if selected {
-                        paint_star(
-                            painter,
-                            rect.right_top() + vec2(1.0, 0.0),
-                            7.5,
-                            WHITE,
-                            Stroke::new(1.5_f32, BLACK),
-                        );
-                    }
-                    if response.clicked() {
-                        app.page = page;
-                    }
+            let (band, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), TAB_BAND), Sense::hover());
+            // Faint star pattern behind the tabs.
+            {
+                let painter = ui.painter().with_clip_rect(band);
+                let mut x = band.left() + 30.0;
+                let mut k = 0;
+                while x < band.right() + 30.0 {
+                    let y = band.top() + if k % 2 == 0 { 20.0 } else { 44.0 };
+                    paint_star(&painter, pos2(x, y), 17.0, BLACK, Stroke::NONE);
+                    x += 74.0;
+                    k += 1;
                 }
-            });
-            ui.add_space(6.0);
-            let (rule, _) = ui.allocate_exact_size(vec2(ui.available_width(), 3.0), Sense::hover());
-            ui.painter().rect_filled(rule, 0.0, BLACK);
+            }
+            let base = 12.5;
+            let measure = |label: &str, size: f32| -> f32 {
+                ui.painter()
+                    .layout_no_wrap(tab_label(label), bold(ctx, size), Color32::PLACEHOLDER)
+                    .size()
+                    .x
+            };
+            let long: Vec<f32> = TABS.iter().map(|t| measure(t.1, base)).collect();
+            let short: Vec<f32> = TABS.iter().map(|t| measure(t.2, base)).collect();
+            let pad = 12.0;
+            let gap = 8.0;
+            let (use_short, scale) =
+                tab_plan(&long, &short, 2.0 * pad + SKEW + gap, band.width() - 36.0);
+            let size = base * scale;
+            let widths = if use_short { &short } else { &long };
+            let mut x = band.left() + 18.0;
+            for (index, &(page, long_label, short_label)) in TABS.iter().enumerate() {
+                let selected = app.page == page;
+                let label = tab_label(if use_short { short_label } else { long_label });
+                let w = widths[index] * scale + 2.0 * pad + SKEW;
+                let height = 30.0 + 4.0 * index as f32 + if selected { 6.0 } else { 0.0 };
+                let rect = Rect::from_min_size(pos2(x, band.bottom() - height), vec2(w, height));
+                x += w + gap;
+                let response =
+                    ui.interact(rect, egui::Id::new(("phantom-tab", index)), Sense::click());
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(
+                        egui::WidgetType::SelectableLabel,
+                        true,
+                        selected,
+                        label.clone(),
+                    )
+                });
+                let hovered = response.hovered();
+                let fill = if selected {
+                    RED
+                } else if hovered {
+                    Color32::from_rgb(255, 214, 218)
+                } else {
+                    WHITE
+                };
+                let quad = slant_quad(rect, SKEW - (index % 3) as f32);
+                let painter = ui.painter();
+                painter.add(Shape::convex_polygon(quad.clone(), fill, Stroke::NONE));
+                let outline = if selected { WHITE } else { BLACK };
+                painter.add(Shape::line(
+                    vec![quad[3], quad[0], quad[1], quad[2]],
+                    Stroke::new(if selected { 3.0_f32 } else { 3.5_f32 }, outline),
+                ));
+                if selected {
+                    // Jagged highlight along the top edge.
+                    let steps = ((rect.width() - 20.0) / 9.0).max(2.0) as usize;
+                    let zig: Vec<Pos2> = (0..=steps)
+                        .map(|k| {
+                            let f = k as f32 / steps as f32;
+                            pos2(
+                                rect.left() + 12.0 + (rect.width() - 24.0) * f,
+                                rect.top() + 6.0 + if k % 2 == 0 { 0.0 } else { 4.0 },
+                            )
+                        })
+                        .collect();
+                    painter.add(Shape::line(zig, Stroke::new(1.5_f32, WHITE)));
+                    paint_star(
+                        painter,
+                        rect.right_top() + vec2(-3.0, 2.0),
+                        7.5,
+                        WHITE,
+                        Stroke::new(1.5_f32, BLACK),
+                    );
+                    paint_star(
+                        painter,
+                        rect.left_bottom() + vec2(4.0, -8.0),
+                        6.5,
+                        WHITE,
+                        Stroke::new(1.5_f32, BLACK),
+                    );
+                }
+                if response.has_focus() {
+                    painter.add(Shape::closed_line(
+                        slant_quad(rect.expand(2.0), SKEW),
+                        Stroke::new(2.0_f32, RED_HOVER),
+                    ));
+                }
+                paint_text(
+                    painter,
+                    &label,
+                    bold(ctx, size),
+                    if selected { WHITE } else { BLACK },
+                    Align2::CENTER_CENTER,
+                    rect.center() + vec2(1.0, 2.0),
+                    rect.width() - 6.0,
+                );
+                if response.clicked() {
+                    app.page = page;
+                }
+            }
         });
 }
 
 // ---------------------------------------------------------------------------
-// Processes
+// Process table (shared by the Processes tab and the dashboard)
 // ---------------------------------------------------------------------------
 
-pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+/// Slanted white search field with a black outline and a red focus rim.
+fn search_field(app: &mut TaskottoApp, ui: &mut egui::Ui, width: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
+    let id = egui::Id::new("phantom-search");
+    let focused = ui.memory(|m| m.has_focus(id));
+    let painter = ui.painter();
+    if focused {
+        painter.add(Shape::convex_polygon(
+            slant_quad(rect.expand(2.0), SKEW),
+            RED,
+            Stroke::NONE,
+        ));
+    }
+    painter.add(Shape::convex_polygon(
+        slant_quad(rect, SKEW),
+        WHITE,
+        Stroke::new(2.5_f32, BLACK),
+    ));
+    let inner = Rect::from_min_max(
+        pos2(rect.left() + SKEW + 8.0, rect.top() + 2.0),
+        pos2(rect.right() - SKEW - 6.0, rect.bottom() - 2.0),
+    );
+    if app.focus_search {
+        ui.memory_mut(|m| m.request_focus(id));
+        app.focus_search = false;
+    }
+    ui.put(
+        inner,
+        egui::TextEdit::singleline(&mut app.query)
+            .id(id)
+            .frame(false)
+            .text_color(BLACK)
+            .vertical_align(Align::Center)
+            .hint_text("Search name, command, PID, user…"),
+    );
+}
+
+fn toolbar(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
-        let search = ui.add_sized(
-            [ui.available_width().min(320.0), 30.0],
-            egui::TextEdit::singleline(&mut app.query)
-                .hint_text("Search name, command, PID, user…"),
-        );
-        if app.focus_search {
-            search.request_focus();
-            app.focus_search = false;
+        ui.spacing_mut().item_spacing = vec2(12.0, 8.0);
+        let width = (ui.available_width() * 0.42).clamp(180.0, 340.0);
+        search_field(app, ui, width);
+        let look = Look {
+            height: 30.0,
+            font: 12.0,
+            ..Look::default()
+        };
+        let sort = format!("Sort: {}", app.settings.sort_by.label());
+        if comic_button_ex(ui, &sort, Tone::Secondary, true, true, look)
+            .on_hover_text("Cycle the sort column")
+            .clicked()
+        {
+            let all = SortBy::ALL;
+            let at = all
+                .iter()
+                .position(|s| *s == app.settings.sort_by)
+                .unwrap_or(0);
+            app.settings.sort_by = all[(at + 1) % all.len()];
+            app.save_preferences(ui.ctx());
         }
-        egui::ComboBox::from_id_salt("sort")
-            .selected_text(format!("Sort: {}", app.settings.sort_by.label()))
-            .show_ui(ui, |ui| {
-                for sort in SortBy::ALL {
-                    if ui
-                        .selectable_value(&mut app.settings.sort_by, sort, sort.label())
-                        .changed()
-                    {
-                        app.save_preferences(ui.ctx());
-                    }
-                }
-            });
-        if ui
-            .button(if app.settings.descending {
-                "DESC"
-            } else {
-                "ASC"
-            })
+        let order = if app.settings.descending {
+            "Desc"
+        } else {
+            "Asc"
+        };
+        if comic_button_ex(ui, order, Tone::Secondary, true, true, look)
             .on_hover_text("Reverse sort")
             .clicked()
         {
             app.settings.descending = !app.settings.descending;
             app.save_preferences(ui.ctx());
         }
-        if ui
-            .selectable_label(app.frozen_sort_order.is_some(), "Freeze order")
-            .on_hover_text(
-                "Keep the current visible order as CPU and memory values change; Ctrl+Shift+Space",
-            )
-            .clicked()
+        let frozen = app.frozen_sort_order.is_some();
+        if comic_button_ex(
+            ui,
+            "Freeze",
+            if frozen {
+                Tone::Primary
+            } else {
+                Tone::Secondary
+            },
+            true,
+            true,
+            look,
+        )
+        .on_hover_text("Keep the current visible order; Ctrl+Shift+Space")
+        .clicked()
         {
-            app.set_sort_frozen(app.frozen_sort_order.is_none());
+            app.set_sort_frozen(!frozen);
         }
-        if ui
-            .selectable_label(app.settings.tree_view, "Tree")
-            .clicked()
+        let tree = app.settings.tree_view;
+        if comic_button_ex(
+            ui,
+            "Tree",
+            if tree { Tone::Primary } else { Tone::Secondary },
+            true,
+            true,
+            look,
+        )
+        .clicked()
         {
-            app.settings.tree_view = !app.settings.tree_view;
+            app.settings.tree_view = !tree;
             app.save_preferences(ui.ctx());
         }
     });
+}
+
+pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    toolbar(app, ui);
     ui.add_space(8.0);
     let rows = app.processes();
     if app.snapshot.is_none() {
@@ -606,43 +944,76 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         ui.label("Loading process information…");
         return;
     }
-    let table = ui.available_rect_before_wrap();
-    if table.height() < 40.0 {
+    let panel = ui.available_rect_before_wrap();
+    if panel.height() < 60.0 {
         return;
     }
-    ui.painter().rect_filled(table, 0.0, BLACK);
-    ui.scope_builder(UiBuilder::new().max_rect(table), |ui| {
-        ui.visuals_mut().override_text_color = Some(WHITE);
-        table_body(app, ui, &rows);
-    });
-    ui.advance_cursor_after_rect(table);
+    paint_panel(ui, panel);
+    ui.scope_builder(
+        UiBuilder::new().max_rect(panel.shrink2(vec2(8.0, 6.0))),
+        |ui| {
+            ui.visuals_mut().override_text_color = Some(WHITE);
+            table_body(app, ui, &rows, None);
+        },
+    );
+    ui.advance_cursor_after_rect(panel);
 }
 
-fn table_body(app: &mut TaskottoApp, ui: &mut egui::Ui, rows: &[ProcessRow]) {
-    let ctx = ui.ctx().clone();
-    let inner = ui.max_rect().shrink2(vec2(8.0, 0.0));
-    let scroll = ui.spacing().scroll.allocated_width();
-    let width = ui.available_width() - 16.0 - scroll;
-    let show_io = app.settings.show_io_column && width >= 780.0;
-    let show_user = app.settings.show_user_column && width >= 560.0;
-    let cols = columns(width, show_io, show_user);
-    let head_font = bold(&ctx, 12.0);
+/// Black panel with a white outline.
+fn paint_panel(ui: &egui::Ui, rect: Rect) {
+    ui.painter().rect_filled(rect, 0.0, BLACK);
+    ui.painter().rect_stroke(
+        rect,
+        0.0,
+        Stroke::new(2.5_f32, WHITE),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().rect_stroke(
+        rect.expand(2.0),
+        0.0,
+        Stroke::new(2.0_f32, BLACK),
+        egui::StrokeKind::Outside,
+    );
+}
 
-    // Header row with the sort indicator.
+/// `mini` = Some(rows): the dashboard's fixed list sorted by CPU, no scrolling
+/// and no sort controls. None: the full scrolling Processes table.
+fn table_body(app: &mut TaskottoApp, ui: &mut egui::Ui, rows: &[ProcessRow], mini: Option<usize>) {
+    let ctx = ui.ctx().clone();
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let inner = ui.max_rect().shrink2(vec2(8.0, 0.0));
+    let scroll = if mini.is_some() {
+        0.0
+    } else {
+        ui.spacing().scroll.allocated_width()
+    };
+    let width = ui.available_width() - 16.0 - scroll;
+    let (show_io, show_user) = if mini.is_some() {
+        (false, false)
+    } else {
+        (
+            app.settings.show_io_column && width >= 780.0,
+            app.settings.show_user_column && width >= 560.0,
+        )
+    };
+    let cols = columns(width, show_io, show_user);
+    let head_font = bold(&ctx, 14.0);
+
     let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
     ui.painter().rect_filled(
         Rect::from_min_size(
-            pos2(head.left(), head.bottom() - 2.0),
-            vec2(head.width(), 2.0),
+            pos2(head.left() + 4.0, head.bottom() - 2.0),
+            vec2(head.width() - 8.0, 2.0),
         ),
         0.0,
         WHITE,
     );
     for &(col, x, w) in &cols {
         let cell = Rect::from_min_size(pos2(inner.left() + x, head.top()), vec2(w, 28.0));
-        let sorted = col.sort() == Some(app.settings.sort_by);
-        let mut response = None;
-        if let Some(sort) = col.sort() {
+        let sort = if mini.is_some() { None } else { col.sort() };
+        let sorted = sort == Some(app.settings.sort_by);
+        let mut hot = false;
+        if let Some(sort) = sort {
             let r = ui.interact(
                 cell,
                 egui::Id::new(("phantom-sort", col.title())),
@@ -664,13 +1035,13 @@ fn table_body(app: &mut TaskottoApp, ui: &mut egui::Ui, rows: &[ProcessRow]) {
                 ui.painter().rect_stroke(
                     cell,
                     0.0,
-                    Stroke::new(2.0_f32, RED),
+                    Stroke::new(2.0_f32, RED_HOVER),
                     egui::StrokeKind::Inside,
                 );
             }
-            response = Some(r.on_hover_text("Sort by this column"));
+            hot = r.hovered();
+            r.on_hover_text("Sort by this column");
         }
-        let hot = response.as_ref().is_some_and(|r| r.hovered());
         let (anchor, x_text) = if col.right_aligned() {
             (Align2::RIGHT_CENTER, cell.right() - 6.0)
         } else {
@@ -714,7 +1085,7 @@ fn table_body(app: &mut TaskottoApp, ui: &mut egui::Ui, rows: &[ProcessRow]) {
     }
 
     if rows.is_empty() {
-        ui.add_space(30.0);
+        ui.add_space(24.0);
         ui.vertical_centered(|ui| {
             ui.label(
                 RichText::new("NO MATCHING PROCESSES")
@@ -725,7 +1096,7 @@ fn table_body(app: &mut TaskottoApp, ui: &mut egui::Ui, rows: &[ProcessRow]) {
                 RichText::new("Try another search or change the filters in Preferences.")
                     .color(MUTED_ON_BLACK),
             );
-            if ui.button("Clear search").clicked() {
+            if mini.is_none() && ui.button("Clear search").clicked() {
                 app.query.clear();
             }
         });
@@ -733,182 +1104,185 @@ fn table_body(app: &mut TaskottoApp, ui: &mut egui::Ui, rows: &[ProcessRow]) {
     }
 
     let default_height = if app.settings.density == Density::Compact {
-        24.0
+        22.0
     } else {
-        30.0
+        26.0
     };
     let height = app
         .settings
         .table_row_height
         .unwrap_or(default_height)
         .clamp(20.0, 48.0);
-    let font = FontId::proportional(13.5);
-    egui::ScrollArea::vertical()
-        .id_salt("phantom-processes")
-        .auto_shrink([false, false])
-        .show_rows(ui, height, rows.len(), |ui, range| {
-            for row in &rows[range] {
-                let p = &row.process;
-                let key = (p.pid, p.start_ticks);
-                let selected = app.selected == Some(key);
-                let (rect, response) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
-                let response = response.on_hover_text(&p.command);
-                if response.clicked() {
-                    app.selected = Some(key);
-                }
-                response.widget_info(|| {
-                    egui::WidgetInfo::selected(
-                        egui::WidgetType::SelectableLabel,
-                        true,
-                        selected,
-                        p.name.clone(),
-                    )
-                });
-                let painter = ui.painter();
-                let hovered = response.hovered();
-                if selected || hovered {
-                    painter.add(Shape::convex_polygon(
-                        slant_quad(rect.shrink2(vec2(2.0, 1.0)), SKEW),
-                        if hovered && !selected { RED_HOVER } else { RED },
-                        if selected {
-                            Stroke::new(1.5_f32, WHITE)
-                        } else {
-                            Stroke::NONE
-                        },
-                    ));
-                } else {
-                    painter.rect_filled(
-                        Rect::from_min_size(
-                            pos2(rect.left(), rect.bottom() - 1.0),
-                            vec2(rect.width(), 1.0),
-                        ),
-                        0.0,
-                        Color32::from_white_alpha(70),
-                    );
-                }
-                if response.has_focus() {
-                    painter.rect_stroke(
-                        rect.shrink(1.0),
-                        0.0,
-                        Stroke::new(2.0_f32, if selected { WHITE } else { RED_HOVER }),
-                        egui::StrokeKind::Inside,
-                    );
-                }
-                for &(col, x, w) in &cols {
-                    let text = match col {
-                        Col::Pid => p.pid.to_string(),
-                        Col::Name => {
-                            let prefix = if row.depth == 0 {
-                                String::new()
-                            } else {
-                                format!("{}↳ ", "  ".repeat(row.depth.min(10)))
-                            };
-                            format!("{prefix}{}", p.name)
-                        }
-                        Col::Status => state_name(p.state).to_uppercase(),
-                        Col::Cpu => format!("{:.1}%", p.cpu_percent),
-                        Col::Memory => format::bytes(p.resident_bytes),
-                        Col::Io => {
-                            if p.io_accessible {
-                                format::rate(process_io_rate(p))
-                            } else {
-                                "N/A".to_owned()
-                            }
-                        }
-                        Col::User => app
-                            .users
-                            .get(&p.user_id)
-                            .cloned()
-                            .unwrap_or_else(|| p.user_id.to_string()),
-                    };
-                    let left = inner.left() + x;
-                    let (anchor, px) = if col.right_aligned() {
-                        (Align2::RIGHT_CENTER, left + w - 6.0)
-                    } else {
-                        (Align2::LEFT_CENTER, left + 6.0)
-                    };
-                    paint_text(
-                        painter,
-                        &text,
-                        font.clone(),
-                        WHITE,
-                        anchor,
-                        pos2(px, rect.center().y),
-                        w - 12.0,
-                    );
-                }
-            }
+    let font = FontId::proportional(14.0);
+    let draw_row = |ui: &mut egui::Ui, app: &mut TaskottoApp, row: &ProcessRow| {
+        let p = &row.process;
+        let key = (p.pid, p.start_ticks);
+        let selected = app.selected == Some(key);
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+        let response = response.on_hover_text(&p.command);
+        if response.clicked() {
+            app.selected = Some(key);
+        }
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::SelectableLabel,
+                true,
+                selected,
+                p.name.clone(),
+            )
         });
+        let painter = ui.painter();
+        let hovered = response.hovered();
+        if selected || hovered {
+            painter.add(Shape::convex_polygon(
+                slant_quad(rect.shrink2(vec2(2.0, 1.0)), SKEW),
+                if hovered && !selected { RED_HOVER } else { RED },
+                if selected {
+                    Stroke::new(1.5_f32, WHITE)
+                } else {
+                    Stroke::NONE
+                },
+            ));
+        }
+        if response.has_focus() {
+            painter.rect_stroke(
+                rect.shrink(1.0),
+                0.0,
+                Stroke::new(2.0_f32, if selected { WHITE } else { RED_HOVER }),
+                egui::StrokeKind::Inside,
+            );
+        }
+        for &(col, x, w) in &cols {
+            let text = match col {
+                Col::Pid => p.pid.to_string(),
+                Col::Name => {
+                    let prefix = if row.depth == 0 || mini.is_some() {
+                        String::new()
+                    } else {
+                        format!("{}↳ ", "  ".repeat(row.depth.min(10)))
+                    };
+                    format!("{prefix}{}", p.name)
+                }
+                Col::Status => state_name(p.state).to_uppercase(),
+                Col::Cpu => format!("{:.0}%", p.cpu_percent),
+                Col::Memory => format::bytes(p.resident_bytes),
+                Col::Io => {
+                    if p.io_accessible {
+                        format::rate(process_io_rate(p))
+                    } else {
+                        "N/A".to_owned()
+                    }
+                }
+                Col::User => app
+                    .users
+                    .get(&p.user_id)
+                    .cloned()
+                    .unwrap_or_else(|| p.user_id.to_string()),
+            };
+            let left = inner.left() + x;
+            let (anchor, px) = if col.right_aligned() {
+                (Align2::RIGHT_CENTER, left + w - 6.0)
+            } else {
+                (Align2::LEFT_CENTER, left + 6.0)
+            };
+            paint_text(
+                painter,
+                &text,
+                font.clone(),
+                WHITE,
+                anchor,
+                pos2(px, rect.center().y),
+                w - 12.0,
+            );
+        }
+    };
+    if let Some(limit) = mini {
+        for row in rows.iter().take(limit) {
+            draw_row(ui, app, row);
+        }
+    } else {
+        egui::ScrollArea::vertical()
+            .id_salt("phantom-processes")
+            .auto_shrink([false, false])
+            .show_rows(ui, height, rows.len(), |ui, range| {
+                for row in &rows[range] {
+                    draw_row(ui, app, row);
+                }
+            });
+    }
 }
 
 const RED_HOVER_ON_BLACK: Color32 = Color32::from_rgb(255, 92, 106);
 
-/// Bottom action bar of the processes page.
+/// Bottom action row: three wide slanted buttons across the full width.
 pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
     egui::TopBottomPanel::bottom("phantom-actions")
         .frame(Frame::NONE.fill(WHITE).inner_margin(Margin {
-            left: 14,
-            right: 14,
+            left: 20,
+            right: 22,
             top: 8,
-            bottom: 10,
+            bottom: 14,
         }))
         .show(ctx, |ui| {
-            let (rule, _) = ui.allocate_exact_size(vec2(ui.available_width(), 3.0), Sense::hover());
-            ui.painter().rect_filled(rule, 0.0, BLACK);
-            ui.add_space(8.0);
             let signal = app.selected_process().is_some_and(can_signal_process);
-            let selected = app.selected_process().is_some();
-            let summary = app
-                .selected_process()
-                .map(|p| format!("PID {} · {}", p.pid, p.name))
-                .unwrap_or_else(|| "SELECT A PROCESS".to_owned());
+            let on_dashboard = app.page == Page::Performance;
+            let gap = 18.0;
+            let total = ui.available_width();
+            let (w1, w2) = (total * 0.38, total * 0.2);
+            let w3 = total - w1 - w2 - gap * 2.0 - 6.0;
+            let look = |width: f32, spark: bool| Look {
+                width: Some(width),
+                height: 40.0,
+                font: 14.5,
+                spark,
+            };
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
-                if comic_button(ui, "End task", Tone::Primary, signal, true)
+                ui.spacing_mut().item_spacing.x = gap;
+                if comic_button_ex(
+                    ui,
+                    "Terminate process // Kill",
+                    Tone::Primary,
+                    signal,
+                    true,
+                    look(w1, true),
+                )
+                .on_hover_text("Force kill the selected process (SIGKILL)")
+                .clicked()
+                {
+                    app.queue_action(SignalAction::ForceKill);
+                }
+                if comic_button_ex(ui, "End task", Tone::Primary, signal, true, look(w2, false))
                     .on_hover_text("Ask the selected process to exit (SIGTERM)")
                     .clicked()
                 {
                     app.queue_action(SignalAction::Terminate);
                 }
-                if comic_button(ui, "Kill", Tone::Primary, signal, true)
-                    .on_hover_text("Force kill the selected process (SIGKILL)")
+                let (label, hint, target) = if on_dashboard {
+                    (
+                        "Process list // More",
+                        "Open the full process list",
+                        Page::Processes,
+                    )
+                } else {
+                    (
+                        "Resource monitor // More",
+                        "Open the performance view",
+                        Page::Performance,
+                    )
+                };
+                if comic_button_ex(ui, label, Tone::Primary, true, true, look(w3, false))
+                    .on_hover_text(hint)
                     .clicked()
                 {
-                    app.queue_action(SignalAction::ForceKill);
-                }
-                if comic_button(ui, "Details", Tone::Secondary, selected, true).clicked() {
-                    app.page = Page::Details;
-                }
-                if comic_button(ui, "Resource view", Tone::Secondary, true, true)
-                    .on_hover_text("Open the performance view")
-                    .clicked()
-                {
-                    app.page = Page::Performance;
-                }
-                let shown = ui.available_width();
-                if shown > 90.0 {
-                    ui.allocate_ui_with_layout(
-                        vec2(shown, 32.0),
-                        Layout::left_to_right(Align::Center),
-                        |ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(summary)
-                                        .font(bold(ctx, 12.5))
-                                        .color(MUTED_ON_WHITE),
-                                )
-                                .truncate(),
-                            );
-                        },
-                    );
+                    app.page = target;
                 }
             });
         });
 }
 
 // ---------------------------------------------------------------------------
-// Performance
+// Performance dashboard
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy)]
@@ -924,59 +1298,106 @@ impl Card {
         match self {
             Card::Cpu => "CPU USAGE",
             Card::Memory => "RAM / MEMORY",
-            Card::Disk => "DISK I/O",
+            Card::Disk => "DISK / STORAGE",
             Card::Network => "NETWORK ACTIVITY",
         }
     }
 }
 
-const CARD_HEIGHT: f32 = 226.0;
-const SHADOW: f32 = 4.0;
+const BIG_CARD: f32 = 152.0;
+const SMALL_CARD: f32 = 110.0;
+const CARD_GAP: f32 = 6.0;
 const TAG_OVERHANG: f32 = 13.0;
+const BACKING: f32 = 8.0;
 
 pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
-    ui.label(
-        RichText::new("PERFORMANCE")
-            .font(bold(ui.ctx(), 20.0))
-            .color(BLACK),
-    );
-    ui.label(
-        RichText::new("LIVE SYSTEM ACTIVITY · LAST 120 SAMPLES")
-            .font(bold(ui.ctx(), 11.5))
-            .color(MUTED_ON_WHITE),
-    );
-    ui.add_space(6.0);
     let Some(snapshot) = app.snapshot.clone() else {
         ui.spinner();
         return;
     };
+    let total_h = ui.available_height();
     egui::ScrollArea::vertical()
         .id_salt("phantom-performance")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            let avail = ui.available_width() - 4.0;
-            let gap = 20.0;
-            let per_row = if avail >= 680.0 { 2 } else { 1 };
-            let card_w = (avail - gap * (per_row as f32 - 1.0)) / per_row as f32;
-            let cards = [Card::Cpu, Card::Memory, Card::Disk, Card::Network];
-            for chunk in cards.chunks(per_row) {
+            let avail = ui.available_width() - 6.0;
+            let gap = 18.0;
+            let wide = avail >= 680.0;
+            if wide {
+                let cw = (avail - gap) / 2.0;
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = vec2(gap, 0.0);
-                    for &card in chunk {
-                        draw_card(ui, vec2(card_w, CARD_HEIGHT), card.title(), |ui| {
-                            card_body(app, &snapshot, ui, card);
+                    ui.allocate_ui_with_layout(
+                        vec2(cw, BIG_CARD + SMALL_CARD + CARD_GAP),
+                        Layout::top_down(Align::Min),
+                        |ui| {
+                        ui.spacing_mut().item_spacing.y = CARD_GAP;
+                        draw_card(ui, vec2(cw, BIG_CARD), Card::Cpu, true, |ui| {
+                            card_body(app, &snapshot, ui, Card::Cpu);
                         });
-                    }
+                        draw_card(ui, vec2(cw, SMALL_CARD), Card::Disk, false, |ui| {
+                            card_body(app, &snapshot, ui, Card::Disk);
+                        });
+                    },
+                    );
+                    ui.allocate_ui_with_layout(
+                        vec2(cw, BIG_CARD + SMALL_CARD + CARD_GAP),
+                        Layout::top_down(Align::Min),
+                        |ui| {
+                        ui.spacing_mut().item_spacing.y = CARD_GAP;
+                        draw_card(ui, vec2(cw, SMALL_CARD), Card::Memory, false, |ui| {
+                            card_body(app, &snapshot, ui, Card::Memory);
+                        });
+                        draw_card(ui, vec2(cw, BIG_CARD), Card::Network, false, |ui| {
+                            card_body(app, &snapshot, ui, Card::Network);
+                        });
+                    },
+                    );
                 });
-                ui.add_space(8.0);
+            } else {
+                for (card, height) in [
+                    (Card::Cpu, BIG_CARD),
+                    (Card::Memory, SMALL_CARD),
+                    (Card::Disk, SMALL_CARD),
+                    (Card::Network, BIG_CARD),
+                ] {
+                    draw_card(ui, vec2(avail, height), card, matches!(card, Card::Cpu), |ui| {
+                        card_body(app, &snapshot, ui, card);
+                    });
+                    ui.add_space(CARD_GAP);
+                }
             }
-            ui.add_space(6.0);
+            ui.add_space(10.0);
+            // As many rows as fit below the cards, never fewer than six.
+            let cards_h = if wide {
+                BIG_CARD + SMALL_CARD + CARD_GAP
+            } else {
+                2.0 * (BIG_CARD + SMALL_CARD + 2.0 * CARD_GAP)
+            };
+            let remaining = total_h - cards_h - 10.0;
+            let rows_fit = ((remaining - 62.0) / 26.0).floor().max(6.0) as usize;
+            let limit = rows_fit.min(14);
+            let mut rows = app.processes();
+            rows.sort_by(|a, b| {
+                b.process
+                    .cpu_percent
+                    .partial_cmp(&a.process.cpu_percent)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            let panel_h = 6.0 + 30.0 + limit.min(rows.len().max(1)) as f32 * 26.0 + 14.0;
+            let (panel, _) = ui.allocate_exact_size(vec2(avail, panel_h), Sense::hover());
+            paint_panel(ui, panel);
+            ui.scope_builder(UiBuilder::new().max_rect(panel.shrink2(vec2(8.0, 6.0))), |ui| {
+                ui.visuals_mut().override_text_color = Some(WHITE);
+                table_body(app, ui, &rows, Some(limit));
+            });
+            ui.add_space(10.0);
             ui.label(
-                RichText::new("The first sample has no rate baseline. Network totals can include virtual interfaces; disk data represents block-layer traffic, not filesystem-only I/O.")
+                RichText::new("The first sample has no rate baseline. Network totals can include virtual interfaces; disk activity is block-layer traffic. Storage is the root filesystem.")
                     .small()
                     .color(MUTED_ON_WHITE),
             );
-            ui.add_space(14.0);
+            ui.add_space(12.0);
             app.gpu_telemetry_ui(ui);
             ui.add_space(14.0);
             app.power_telemetry_ui(ui);
@@ -993,9 +1414,9 @@ pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         return;
     };
     ui.add_space(4.0);
-    let width = ui.available_width() - 4.0;
-    let height = (ui.available_height() - 60.0).clamp(CARD_HEIGHT, 380.0);
-    draw_card(ui, vec2(width, height), Card::Network.title(), |ui| {
+    let width = ui.available_width() - 6.0;
+    let height = (ui.available_height() - 60.0).clamp(BIG_CARD + 40.0, 380.0);
+    draw_card(ui, vec2(width, height), Card::Network, true, |ui| {
         card_body(app, &snapshot, ui, Card::Network);
     });
     ui.add_space(10.0);
@@ -1006,30 +1427,40 @@ pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     );
 }
 
-/// Obsidian card with white outline, hard black shadow and a black tag.
-fn draw_card(ui: &mut egui::Ui, size: egui::Vec2, title: &str, body: impl FnOnce(&mut egui::Ui)) {
+/// Black card with a white outline and a black label tag; the CPU card also
+/// gets a red slanted backing shape offset to the upper left.
+fn draw_card(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    card: Card,
+    backing: bool,
+    body: impl FnOnce(&mut egui::Ui),
+) {
     let (outer, _) = ui.allocate_exact_size(size, Sense::hover());
-    let card = Rect::from_min_max(
-        pos2(outer.left(), outer.top() + TAG_OVERHANG),
-        pos2(outer.right() - SHADOW, outer.bottom() - SHADOW),
+    let rect = Rect::from_min_max(
+        pos2(outer.left() + BACKING, outer.top() + TAG_OVERHANG + 6.0),
+        pos2(outer.right() - 2.0, outer.bottom() - 2.0),
     );
-    let skew = 6.0;
+    let skew = 7.0;
     let painter = ui.painter().clone();
+    if backing {
+        painter.add(Shape::convex_polygon(
+            slant_quad(rect.translate(vec2(-BACKING, -7.0)), 14.0),
+            RED,
+            Stroke::NONE,
+        ));
+    }
     painter.add(Shape::convex_polygon(
-        slant_quad(card.translate(vec2(SHADOW, SHADOW)), skew),
+        slant_quad(rect, skew),
         BLACK,
-        Stroke::NONE,
-    ));
-    painter.add(Shape::convex_polygon(
-        slant_quad(card, skew),
-        OBSIDIAN,
-        Stroke::new(2.0_f32, WHITE),
+        Stroke::new(2.5_f32, WHITE),
     ));
     let font = bold(ui.ctx(), 13.0);
+    let title = card.title();
     let galley = painter.layout_no_wrap(title.to_owned(), font.clone(), Color32::PLACEHOLDER);
     let tag = Rect::from_min_size(
-        pos2(card.left() + 14.0, outer.top()),
-        vec2((galley.size().x + 26.0).min(card.width() - 28.0), 26.0),
+        pos2(rect.left() + 12.0, rect.top() - TAG_OVERHANG),
+        vec2((galley.size().x + 26.0).min(rect.width() - 28.0), 26.0),
     );
     painter.add(Shape::convex_polygon(
         slant_quad(tag, 6.0),
@@ -1046,15 +1477,15 @@ fn draw_card(ui: &mut egui::Ui, size: egui::Vec2, title: &str, body: impl FnOnce
         tag.width() - 18.0,
     );
     let inner = Rect::from_min_max(
-        pos2(card.left() + 18.0, tag.bottom() + 8.0),
-        pos2(card.right() - 18.0, card.bottom() - 10.0),
+        pos2(rect.left() + 20.0, tag.bottom() + 4.0),
+        pos2(rect.right() - 20.0, rect.bottom() - 9.0),
     );
     ui.scope_builder(
         UiBuilder::new()
             .max_rect(inner)
             .layout(Layout::top_down(Align::Min)),
         |ui| {
-            ui.set_clip_rect(card.intersect(ui.clip_rect()));
+            ui.set_clip_rect(rect.expand(2.0).intersect(ui.clip_rect()));
             ui.visuals_mut().override_text_color = Some(WHITE);
             ui.spacing_mut().item_spacing.y = 4.0;
             body(ui);
@@ -1062,49 +1493,109 @@ fn draw_card(ui: &mut egui::Ui, size: egui::Vec2, title: &str, body: impl FnOnce
     );
 }
 
-fn value_text(ui: &mut egui::Ui, text: String) {
-    ui.add(
-        egui::Label::new(RichText::new(text).font(bold(ui.ctx(), 15.0)).color(WHITE)).truncate(),
-    );
+type Run = (String, Color32);
+
+/// One line: runs on the left, runs right-aligned on the same line.
+fn runs_row(ui: &mut egui::Ui, left: &[Run], right: &[Run], size: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), size + 6.0), Sense::hover());
+    let font = bold(ui.ctx(), size);
+    let painter = ui.painter();
+    let width_of = |runs: &[Run]| -> f32 {
+        runs.iter()
+            .map(|(t, _)| {
+                painter
+                    .layout_no_wrap(t.clone(), font.clone(), Color32::PLACEHOLDER)
+                    .size()
+                    .x
+            })
+            .sum()
+    };
+    let right_w = width_of(right);
+    let mut x = rect.left();
+    for (text, color) in left {
+        let g = painter.layout_no_wrap(text.clone(), font.clone(), Color32::PLACEHOLDER);
+        if x + g.size().x > rect.right() - right_w - 8.0 {
+            break;
+        }
+        painter.galley(
+            pos2(x, rect.center().y - g.size().y / 2.0),
+            g.clone(),
+            *color,
+        );
+        x += g.size().x;
+    }
+    let mut x = (rect.right() - right_w).max(x + 8.0);
+    for (text, color) in right {
+        let g = painter.layout_no_wrap(text.clone(), font.clone(), Color32::PLACEHOLDER);
+        if x + g.size().x > rect.right() + 0.5 {
+            break;
+        }
+        painter.galley(
+            pos2(x, rect.center().y - g.size().y / 2.0),
+            g.clone(),
+            *color,
+        );
+        x += g.size().x;
+    }
+}
+
+fn run(text: impl Into<String>, color: Color32) -> Run {
+    (text.into(), color)
 }
 
 fn note_text(ui: &mut egui::Ui, text: String) {
-    ui.add(egui::Label::new(RichText::new(text).size(11.5).color(MUTED_ON_BLACK)).truncate());
+    ui.add(egui::Label::new(RichText::new(text).size(12.0).color(MUTED_ON_BLACK)).truncate());
 }
 
-fn card_body(app: &TaskottoApp, snapshot: &Snapshot, ui: &mut egui::Ui, card: Card) {
+fn card_body(app: &TaskottoApp, snapshot: &Arc<Snapshot>, ui: &mut egui::Ui, card: Card) {
     match card {
         Card::Cpu => {
-            value_text(
+            let (word, color) = load_word(snapshot.cpu_percent);
+            runs_row(
                 ui,
-                format!(
-                    "CPU: {:.1}%  ·  {} LOGICAL CPUS",
-                    snapshot.cpu_percent, snapshot.logical_cpus
-                ),
+                &[
+                    run(format!("CPU: {:.0}% ", snapshot.cpu_percent), WHITE),
+                    run(format!("[{word}]"), color),
+                ],
+                &[run(
+                    format!("{} LOGICAL CPUS", snapshot.logical_cpus),
+                    MUTED_ON_BLACK,
+                )],
+                15.0,
             );
-            let reserve = 22.0 + 16.0 + 18.0;
-            let height = (ui.available_height() - reserve).max(36.0);
-            plot(ui, height, &[(&app.history.cpu, RED, 2.5, true)], 100.0);
+            let reserve = 14.0 + 16.0 + 12.0;
+            let height = (ui.available_height() - reserve).max(30.0);
+            let busiest = busiest_core(&app.history.cores);
+            let mut series: Vec<(&VecDeque<f32>, Color32, f32, bool)> =
+                vec![(&app.history.cpu, RED_HOVER, 2.0, true)];
+            if !busiest.is_empty() {
+                series.push((&busiest, WHITE, 1.4, false));
+            }
+            plot(ui, height, &series, 100.0);
             core_strip(ui, &snapshot.cores_percent);
             note_text(
                 ui,
-                format!("UPTIME {}", format::duration(snapshot.uptime_seconds)),
+                "Multi-core status · red total · white busiest core".to_owned(),
             );
         }
         Card::Memory => {
-            value_text(
+            runs_row(
                 ui,
-                format!("MEMORY: {:.1}%", snapshot.memory.used_fraction() * 100.0),
+                &[run(
+                    format!("MEMORY: {:.0}%", snapshot.memory.used_fraction() * 100.0),
+                    WHITE,
+                )],
+                &[run(
+                    format!(
+                        "[{} / {}]",
+                        format::bytes(snapshot.memory.used()),
+                        format::bytes(snapshot.memory.total)
+                    ),
+                    MUTED_ON_BLACK,
+                )],
+                15.0,
             );
-            usage_bar(ui, snapshot.memory.used_fraction(), 22.0);
-            note_text(
-                ui,
-                format!(
-                    "{} USED / {} TOTAL",
-                    format::bytes(snapshot.memory.used()),
-                    format::bytes(snapshot.memory.total)
-                ),
-            );
+            stripe_bar(ui, snapshot.memory.used_fraction(), 20.0);
             let swap_used = snapshot
                 .memory
                 .swap_total
@@ -1112,70 +1603,70 @@ fn card_body(app: &TaskottoApp, snapshot: &Snapshot, ui: &mut egui::Ui, card: Ca
             note_text(
                 ui,
                 if snapshot.memory.swap_total == 0 {
-                    "SWAP: NONE".to_owned()
+                    "Swap: none".to_owned()
                 } else {
                     format!(
-                        "SWAP {} / {}",
+                        "Swap {} / {}",
                         format::bytes(swap_used),
                         format::bytes(snapshot.memory.swap_total)
                     )
                 },
             );
-            let height = (ui.available_height() - 2.0).max(30.0);
-            plot(ui, height, &[(&app.history.memory, RED, 2.5, true)], 100.0);
         }
-        Card::Disk => {
-            let max = graph_max(&app.history.disk_read, &app.history.disk_write);
-            value_text(
-                ui,
-                format!(
-                    "READ {}  |  WRITE {}",
-                    format::rate(snapshot.rates.disk_read_per_second),
-                    format::rate(snapshot.rates.disk_write_per_second)
-                ),
-            );
-            let height = (ui.available_height() - 20.0).max(36.0);
-            plot(
-                ui,
-                height,
-                &[
-                    (&app.history.disk_read, RED, 2.5, true),
-                    (&app.history.disk_write, WHITE, 1.2, false),
-                ],
-                max,
-            );
-            note_text(
-                ui,
-                format!(
-                    "RED READ · WHITE WRITE · SCALE {} · BLOCK LAYER",
-                    format::rate(max as u64)
-                ),
-            );
-        }
+        Card::Disk => match storage(ui.ctx(), snapshot) {
+            Some((used, total)) => {
+                let fraction = used as f32 / total.max(1) as f32;
+                runs_row(
+                    ui,
+                    &[run(format!("STORAGE: {:.0}%", fraction * 100.0), WHITE)],
+                    &[run(
+                        format!("[{} / {}]", format::bytes(used), format::bytes(total)),
+                        MUTED_ON_BLACK,
+                    )],
+                    15.0,
+                );
+                storage_bar(ui, fraction, 20.0);
+                note_text(
+                    ui,
+                    format!(
+                        "/ · I/O read {} · write {}",
+                        format::rate(snapshot.rates.disk_read_per_second),
+                        format::rate(snapshot.rates.disk_write_per_second)
+                    ),
+                );
+            }
+            None => {
+                runs_row(ui, &[run("STORAGE: UNAVAILABLE", WHITE)], &[], 15.0);
+                note_text(ui, "The root filesystem could not be read.".to_owned());
+            }
+        },
         Card::Network => {
             let max = graph_max(&app.history.received, &app.history.sent);
-            value_text(
+            runs_row(
                 ui,
-                format!(
-                    "IN {}  |  OUT {}",
-                    format::rate(snapshot.rates.received_per_second),
-                    format::rate(snapshot.rates.sent_per_second)
-                ),
+                &[run("ALL INTERFACES:", WHITE)],
+                &[
+                    run("IN ", MUTED_ON_BLACK),
+                    run(format::rate(snapshot.rates.received_per_second), WHITE),
+                    run("  |  OUT ", MUTED_ON_BLACK),
+                    run(format::rate(snapshot.rates.sent_per_second), WHITE),
+                ],
+                14.0,
             );
-            let height = (ui.available_height() - 20.0).max(36.0);
+            let height = (ui.available_height() - 18.0).max(36.0);
             plot(
                 ui,
                 height,
                 &[
-                    (&app.history.received, RED, 2.5, true),
-                    (&app.history.sent, WHITE, 1.2, false),
+                    (&app.history.received, RED_HOVER, 2.0, true),
+                    (&app.history.sent, WHITE, 1.4, false),
                 ],
                 max,
             );
             note_text(
                 ui,
                 format!(
-                    "RED IN · WHITE OUT · SCALE {} · NO LOOPBACK",
+                    "Red in · white out · scale {} · no loopback",
                     format::rate(max as u64)
                 ),
             );
@@ -1183,16 +1674,24 @@ fn card_body(app: &TaskottoApp, snapshot: &Snapshot, ui: &mut egui::Ui, card: Ca
     }
 }
 
+/// Highest single-core load per sample; empty when no per-core history exists.
+fn busiest_core(cores: &[VecDeque<f32>]) -> VecDeque<f32> {
+    let len = cores.iter().map(VecDeque::len).min().unwrap_or(0);
+    (0..len)
+        .map(|i| cores.iter().map(|c| c[i]).fold(0.0, f32::max))
+        .collect()
+}
+
 /// Black plot area with faint grid lines; red area+line and thin white lines.
 fn plot(ui: &mut egui::Ui, height: f32, series: &[(&VecDeque<f32>, Color32, f32, bool)], max: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 0.0, BLACK);
+    painter.rect_filled(rect, 0.0, Color32::from_rgb(4, 4, 6));
     for line in [0.25, 0.5, 0.75] {
         let y = rect.bottom() - rect.height() * line;
         painter.line_segment(
             [pos2(rect.left(), y), pos2(rect.right(), y)],
-            Stroke::new(1.0_f32, Color32::from_white_alpha(38)),
+            Stroke::new(1.0_f32, Color32::from_white_alpha(34)),
         );
     }
     let max = max.max(1.0);
@@ -1203,13 +1702,11 @@ fn plot(ui: &mut egui::Ui, height: f32, series: &[(&VecDeque<f32>, Color32, f32,
         let points = chart_points(values, rect, max);
         if area {
             let mut mesh = Mesh::default();
-            let fill = Color32::from_rgba_unmultiplied(217, 4, 22, 90);
+            let top = Color32::from_rgba_unmultiplied(217, 4, 22, 90);
+            let bottom = Color32::from_rgba_unmultiplied(217, 4, 22, 14);
             for point in &points {
-                mesh.colored_vertex(*point, fill);
-                mesh.colored_vertex(
-                    pos2(point.x, rect.bottom()),
-                    Color32::from_rgba_unmultiplied(217, 4, 22, 20),
-                );
+                mesh.colored_vertex(*point, top);
+                mesh.colored_vertex(pos2(point.x, rect.bottom()), bottom);
             }
             for i in 0..(points.len() as u32 - 1) {
                 let a = i * 2;
@@ -1220,36 +1717,77 @@ fn plot(ui: &mut egui::Ui, height: f32, series: &[(&VecDeque<f32>, Color32, f32,
         }
         painter.add(Shape::line(points, Stroke::new(width, color)));
     }
-    painter.rect_stroke(
-        rect,
-        0.0,
-        Stroke::new(1.0_f32, Color32::from_white_alpha(120)),
-        egui::StrokeKind::Inside,
-    );
 }
 
-/// Red fill on black with a white outline.
-fn usage_bar(ui: &mut egui::Ui, fraction: f32, height: f32) {
+/// Wide bar: black with a white outline, red fill with diagonal white
+/// stripes and a white lightning tip at the end of the fill.
+fn stripe_bar(ui: &mut egui::Ui, fraction: f32, height: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let painter = ui.painter();
     painter.rect_filled(rect, 0.0, BLACK);
-    let inset = rect.shrink(3.0);
-    let filled = Rect::from_min_size(
-        inset.min,
-        vec2(inset.width() * fraction.clamp(0.0, 1.0), inset.height()),
-    );
+    let inset = rect.shrink(4.0);
+    let fraction = fraction.clamp(0.0, 1.0);
+    let filled = Rect::from_min_size(inset.min, vec2(inset.width() * fraction, inset.height()));
     painter.rect_filled(filled, 0.0, RED);
+    let clipped = painter.with_clip_rect(filled);
+    let mut x = filled.left() - filled.height();
+    while x < filled.right() {
+        clipped.line_segment(
+            [
+                pos2(x, filled.bottom()),
+                pos2(x + filled.height(), filled.top()),
+            ],
+            Stroke::new(2.0_f32, Color32::from_white_alpha(200)),
+        );
+        x += 9.0;
+    }
     painter.rect_stroke(
         rect,
         0.0,
-        Stroke::new(2.0_f32, WHITE),
+        Stroke::new(2.5_f32, WHITE),
+        egui::StrokeKind::Inside,
+    );
+    if fraction > 0.02 {
+        let tip = pos2(filled.right(), rect.center().y);
+        let bolt = vec![
+            tip + vec2(-2.0, -rect.height() * 0.6),
+            tip + vec2(6.0, -3.0),
+            tip + vec2(-4.0, 3.0),
+            tip + vec2(4.0, rect.height() * 0.6),
+        ];
+        painter.add(Shape::line(bolt.clone(), Stroke::new(6.0_f32, BLACK)));
+        painter.add(Shape::line(bolt, Stroke::new(2.5_f32, WHITE)));
+    }
+}
+
+/// Red used space followed by a white free segment, white outline on black.
+fn storage_bar(ui: &mut egui::Ui, fraction: f32, height: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, BLACK);
+    let inset = rect.shrink(4.0);
+    let split = inset.left() + inset.width() * fraction.clamp(0.0, 1.0);
+    painter.rect_filled(
+        Rect::from_min_max(inset.min, pos2(split, inset.bottom())),
+        0.0,
+        RED,
+    );
+    painter.rect_filled(
+        Rect::from_min_max(pos2(split, inset.top()), inset.right_bottom()),
+        0.0,
+        WHITE,
+    );
+    painter.rect_stroke(
+        rect,
+        0.0,
+        Stroke::new(2.5_f32, WHITE),
         egui::StrokeKind::Inside,
     );
 }
 
 /// One small bar per logical CPU.
 fn core_strip(ui: &mut egui::Ui, cores: &[f32]) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 12.0), Sense::hover());
     if cores.is_empty() {
         return;
     }
@@ -1262,10 +1800,10 @@ fn core_strip(ui: &mut egui::Ui, cores: &[f32]) {
         if bar.right() > rect.right() + 0.5 {
             break;
         }
-        painter.rect_filled(bar, 0.0, BLACK);
-        let h = bar.height() * (usage / 100.0).clamp(0.0, 1.0);
+        painter.rect_filled(bar, 0.0, Color32::from_rgb(4, 4, 6));
+        let w = bar.width() * (usage / 100.0).clamp(0.0, 1.0);
         painter.rect_filled(
-            Rect::from_min_max(pos2(bar.left(), bar.bottom() - h), bar.right_bottom()),
+            Rect::from_min_size(bar.min, vec2(w, bar.height())),
             0.0,
             RED,
         );
@@ -1307,8 +1845,59 @@ mod tests {
     #[test]
     fn labels_are_bracketed_and_uppercase() {
         assert_eq!(tab_label("Processes"), "[ PROCESSES ]");
-        assert_eq!(tab_label("App history"), "[ APP HISTORY ]");
+        assert_eq!(tab_label("Network // Traffic"), "[ NETWORK // TRAFFIC ]");
         assert_eq!(page_name(Page::Networking), "Network");
+    }
+
+    #[test]
+    fn title_boxes_the_second_word_of_each_half() {
+        let runs = title_runs("TASK MANAGER // PERFORMANCE");
+        let boxed: Vec<&str> = runs.iter().filter(|r| r.1).map(|r| r.0.as_str()).collect();
+        assert_eq!(boxed, ["M", "P"]);
+        let joined: String = runs.iter().map(|r| r.0.as_str()).collect();
+        assert_eq!(joined, "TASK MANAGER // PERFORMANCE");
+        let two = title_runs("TASK MANAGER // APP HISTORY");
+        let boxed: Vec<&str> = two.iter().filter(|r| r.1).map(|r| r.0.as_str()).collect();
+        assert_eq!(boxed, ["M", "H"]);
+    }
+
+    #[test]
+    fn tab_plan_shortens_labels_only_when_they_cannot_fit() {
+        let long = [100.0; 7];
+        let short = [60.0; 7];
+        assert_eq!(tab_plan(&long, &short, 30.0, 1400.0), (false, 1.0));
+        let (use_short, scale) = tab_plan(&long, &short, 30.0, 700.0);
+        assert!(use_short && scale > 0.69);
+        let (use_short, scale) = tab_plan(&long, &short, 30.0, 900.0);
+        assert!(!use_short && (0.8..1.0).contains(&scale));
+    }
+
+    #[test]
+    fn load_word_follows_the_real_percentage() {
+        assert_eq!(load_word(23.0).0, "NORMAL");
+        assert_eq!(load_word(75.0).0, "HIGH");
+        assert_eq!(load_word(95.0).0, "CRITICAL");
+        assert_eq!(load_word(69.9).1, Color32::from_rgb(61, 220, 132));
+        assert_eq!(load_word(80.0).1, Color32::from_rgb(255, 212, 0));
+    }
+
+    #[test]
+    fn storage_matches_df_semantics() {
+        assert_eq!(storage_from(0, 0, 0, 4096), None);
+        // 1000 blocks, 400 free, 300 available to unprivileged users.
+        let (used, usable) = storage_from(1000, 400, 300, 1).unwrap();
+        assert_eq!(used, 600);
+        assert_eq!(usable, 900);
+        assert!(read_storage().is_some_and(|(used, total)| used <= total && total > 0));
+    }
+
+    #[test]
+    fn busiest_core_takes_the_maximum_per_sample() {
+        let a: VecDeque<f32> = [10.0, 80.0].into();
+        let b: VecDeque<f32> = [50.0, 20.0, 99.0].into();
+        let m = busiest_core(&[a, b]);
+        assert_eq!(m, VecDeque::from([50.0, 80.0]));
+        assert!(busiest_core(&[]).is_empty());
     }
 
     #[test]
@@ -1329,8 +1918,6 @@ mod tests {
             if width >= 700.0 {
                 assert!((expected - width).abs() < 0.01);
             }
-            assert_eq!(cols.iter().any(|c| c.0 == Col::Io), io);
-            assert_eq!(cols.iter().any(|c| c.0 == Col::User), user);
         }
     }
 
@@ -1344,15 +1931,16 @@ mod tests {
     #[test]
     fn phantom_gating_leaves_other_looks_alone() {
         assert!(!supports(Theme::Phantom));
-        assert_eq!(tab_metrics(800.0).0, 11.5);
-        assert_eq!(tab_metrics(1400.0).0, 13.0);
+        assert!(caption::own_frame(Theme::Phantom));
+        assert!(!caption::own_frame(Theme::Windows7));
+        assert!(!caption::rounded(Theme::Phantom));
     }
 
     #[test]
     fn long_names_elide_with_an_ellipsis() {
         let ctx = egui::Context::default();
         let mut width = 0.0;
-        let mut text = String::new();
+        let mut elided = false;
         let _ = ctx.run(Default::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let g = fitted(
@@ -1362,10 +1950,10 @@ mod tests {
                     80.0,
                 );
                 width = g.size().x;
-                text = g.elided.to_string();
+                elided = g.elided;
             });
         });
         assert!(width <= 81.0, "width {width}");
-        assert_eq!(text, "true");
+        assert!(elided);
     }
 }

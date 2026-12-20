@@ -22,13 +22,18 @@ pub(crate) struct FrameState {
 
 /// Whether `theme` draws its own caption and window buttons.
 pub(crate) fn own_frame(theme: Theme) -> bool {
-    matches!(theme, Theme::Windows10 | Theme::XpLuna | Theme::Macos)
+    matches!(
+        theme,
+        Theme::Windows10 | Theme::XpLuna | Theme::Macos | Theme::Phantom
+    )
 }
 
 /// The window title the look's original would show.
 pub(crate) fn window_title(theme: Theme) -> &'static str {
     match theme {
-        Theme::Windows10 | Theme::XpLuna | Theme::Windows7 | Theme::Windows98 => "Task Manager",
+        Theme::Windows10 | Theme::XpLuna | Theme::Windows7 | Theme::Windows98 | Theme::Phantom => {
+            "Task Manager"
+        }
         Theme::Macos => "Activity Monitor",
         _ => "Taskotto",
     }
@@ -42,7 +47,7 @@ pub(crate) fn rounded(theme: Theme) -> bool {
 pub(crate) const MAC_RADIUS: u8 = 10;
 const XP_RADIUS: f32 = 8.0;
 
-fn maximized(ctx: &egui::Context) -> bool {
+pub(super) fn maximized(ctx: &egui::Context) -> bool {
     ctx.input(|input| input.viewport().maximized.unwrap_or(false))
 }
 
@@ -67,7 +72,7 @@ pub(crate) enum Button {
     Close,
 }
 
-fn act(ctx: &egui::Context, button: Button) {
+pub(super) fn act(ctx: &egui::Context, button: Button) {
     ctx.send_viewport_cmd(match button {
         Button::Minimize => ViewportCommand::Minimized(true),
         Button::Maximize => ViewportCommand::Maximized(!maximized(ctx)),
@@ -557,6 +562,21 @@ pub(super) fn frame_edges(app: &mut TaskottoApp, ctx: &egui::Context) {
                 full,
                 0.0,
                 Stroke::new(1.0_f32, accent),
+                egui::StrokeKind::Inside,
+            );
+        }
+        Theme::Phantom if !large => {
+            // Thick black window frame with a thin white line just inside it.
+            painter.rect_stroke(
+                full,
+                0.0,
+                Stroke::new(6.0_f32, Color32::from_rgb(10, 10, 12)),
+                egui::StrokeKind::Inside,
+            );
+            painter.rect_stroke(
+                full.shrink(3.5),
+                0.0,
+                Stroke::new(1.5_f32, Color32::WHITE),
                 egui::StrokeKind::Inside,
             );
         }

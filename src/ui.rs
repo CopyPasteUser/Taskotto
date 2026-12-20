@@ -508,6 +508,9 @@ impl TaskottoApp {
         let text_input = settings.text_hex.clone().unwrap_or_default();
         let initial_page = if settings.theme == Theme::Windows98 {
             Page::Applications
+        } else if settings.theme == Theme::Phantom {
+            // No page is persisted, so every start is a fresh one: open on the dashboard.
+            Page::Performance
         } else {
             Page::Processes
         };
@@ -2808,7 +2811,10 @@ impl TaskottoApp {
             rices::statusbar(self, ctx);
         }
         let phantom = rices::phantom_active(self);
-        if phantom && self.page == Page::Processes && self.settings.custom_layout.is_none() {
+        if phantom
+            && matches!(self.page, Page::Processes | Page::Performance)
+            && self.settings.custom_layout.is_none()
+        {
             rices::phantom_statusbar(self, ctx);
         }
         let win10 = rices::win10_modern(self);
@@ -2816,7 +2822,7 @@ impl TaskottoApp {
             // Bright canvas in both colour schemes.
             egui::Frame::NONE
                 .fill(Color32::WHITE)
-                .inner_margin(egui::Margin::symmetric(14, 10))
+                .inner_margin(egui::Margin::symmetric(20, 8))
         } else if win10 {
             let paint = crate::theme::ComponentPaint::from_settings(&self.settings);
             egui::Frame::NONE.fill(paint.table(paint.ten().table))
