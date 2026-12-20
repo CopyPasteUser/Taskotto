@@ -67,9 +67,7 @@ pub(super) fn networking_page(app: &TaskottoApp, ui: &mut egui::Ui) {
         ))
         .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
-            if paint.table.is_some() {
-                ui.visuals_mut().override_text_color = Some(paint.on_table(Color32::BLACK));
-            }
+            ui.visuals_mut().override_text_color = Some(paint.on_table(Color32::BLACK));
             egui::Grid::new("xp-network-summary")
                 .num_columns(2)
                 .spacing([30.0, 8.0])
@@ -508,9 +506,7 @@ fn xp_stat_group(ui: &mut egui::Ui, title: &str, values: &[(&str, String)], pain
         .fill(paint.table(Color32::from_rgb(245, 243, 231)))
         .inner_margin(egui::Margin::same(7))
         .show(ui, |ui| {
-            if paint.table.is_some() {
-                ui.visuals_mut().override_text_color = Some(paint.on_table(Color32::BLACK));
-            }
+            ui.visuals_mut().override_text_color = Some(paint.on_table(Color32::BLACK));
             ui.set_min_width(ui.available_width().max(100.0) - 16.0);
             for (label, value) in values {
                 ui.horizontal(|ui| {

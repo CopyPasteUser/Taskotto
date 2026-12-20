@@ -58,9 +58,8 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                     .stroke(Stroke::new(1.0_f32, paint.border(if xp { Color32::from_rgb(157, 156, 141) } else { ten.border })))
                     .inner_margin(egui::Margin::same(7))
                     .show(ui, |ui| {
-                        if paint.table.is_some() {
-                            ui.visuals_mut().override_text_color = Some(paint.on_table(Color32::BLACK));
-                        }
+                        ui.visuals_mut().override_text_color =
+                            Some(paint.on_table(if xp { Color32::BLACK } else { ten.ink }));
                         egui::CollapsingHeader::new(label)
                             .id_salt(("taskotto-user", uid))
                             .default_open(*uid == app.my_uid)

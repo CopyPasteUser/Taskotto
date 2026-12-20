@@ -160,9 +160,7 @@ fn classic_group(
         ))
         .inner_margin(egui::Margin::same(9))
         .show(ui, |ui| {
-            if paint.table.is_some() {
-                ui.visuals_mut().override_text_color = Some(paint.on_table(Color32::BLACK));
-            }
+            ui.visuals_mut().override_text_color = Some(paint.on_table(Color32::BLACK));
             ui.set_min_width(ui.available_width().max(320.0) - 20.0);
             egui::Grid::new(("xp-properties", title))
                 .num_columns(2)
