@@ -296,10 +296,10 @@ impl AppIndex {
         let mut words = process.command.split_whitespace();
         if let Some(first) = words.next() {
             let first = base_name(first);
-            if first.starts_with("python") || INTERPRETERS.contains(&first.as_str()) {
-                if let Some(script) = words.find(|w| !w.starts_with('-')) {
-                    candidates.push(base_name(script));
-                }
+            if (first.starts_with("python") || INTERPRETERS.contains(&first.as_str()))
+                && let Some(script) = words.find(|w| !w.starts_with('-'))
+            {
+                candidates.push(base_name(script));
             }
             candidates.push(first);
         }
@@ -1445,7 +1445,7 @@ fn paint_header(app: &mut TaskottoApp, ui: &mut egui::Ui, pal: &Pal, cols: &Cols
     } else {
         Color32::from_rgb(77, 96, 130)
     };
-    let columns: [(usize, &str, Option<String>, Option<Color32>, Option<SortBy>); 6] = [
+    let columns: [ProcessColumn<'_>; 6] = [
         (0, "Name", None, None, Some(SortBy::Name)),
         (1, "Status", None, None, None),
         (
@@ -1887,10 +1887,10 @@ fn context_menu(
             open_location
         };
         if open_location.clicked() {
-            if let Some(dir) = dir {
-                if let Err(err) = std::process::Command::new("xdg-open").arg(&dir).spawn() {
-                    app.notification = Some(format!("Could not open {}: {err}", dir.display()));
-                }
+            if let Some(dir) = dir
+                && let Err(err) = std::process::Command::new("xdg-open").arg(&dir).spawn()
+            {
+                app.notification = Some(format!("Could not open {}: {err}", dir.display()));
             }
             ui.close();
         }
@@ -3532,10 +3532,10 @@ fn parse_main_pids(text: &str) -> HashMap<String, u32> {
     let mut id = None;
     let mut pid = 0_u32;
     let mut flush = |id: &mut Option<String>, pid: &mut u32| {
-        if let Some(id) = id.take() {
-            if *pid > 0 {
-                map.insert(id, *pid);
-            }
+        if let Some(id) = id.take()
+            && *pid > 0
+        {
+            map.insert(id, *pid);
         }
         *pid = 0;
     };
@@ -3661,17 +3661,24 @@ impl UsageHistory {
     }
 }
 
+#[derive(Default)]
 enum Load<T> {
+    #[default]
     Idle,
     Loading,
     Done(T),
 }
 
-impl<T> Default for Load<T> {
-    fn default() -> Self {
-        Self::Idle
-    }
-}
+/// Rows of the Users tab: uid, user name, session state.
+type UserRows = Vec<(u32, String, String)>;
+/// Process-table header column: index, label, total summary, heat fill, sort key.
+type ProcessColumn<'a> = (
+    usize,
+    &'a str,
+    Option<String>,
+    Option<Color32>,
+    Option<SortBy>,
+);
 
 #[derive(Default)]
 struct TabData {
@@ -3682,7 +3689,7 @@ struct TabData {
     startup_message: Option<String>,
     services: Load<Result<Vec<ServiceRow>, String>>,
     services_selected: Option<String>,
-    users: Load<Result<Vec<(u32, String, String)>, String>>,
+    users: Load<Result<UserRows, String>>,
     users_selected: Option<String>,
     open_users: HashSet<u32>,
     users_init: bool,
