@@ -181,7 +181,10 @@ fn bold(ctx: &egui::Context, size: f32) -> FontId {
 }
 
 fn bold_font_bytes() -> Option<Vec<u8>> {
-    const CANDIDATES: [&str; 8] = [
+    const CANDIDATES: [&str; 11] = [
+        "/usr/share/fonts/truetype/ricebowl-phantom/Anton-Regular.ttf",
+        "/usr/lib/ricebowl-wayland/assets/fonts/phantom/Anton-Regular.ttf",
+        "/home/simon/Ricebowl/assets/fonts/phantom/Anton-Regular.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
         "/usr/share/fonts/noto/NotoSans-Bold.ttf",
@@ -1427,6 +1430,24 @@ pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     );
 }
 
+fn paint_outlined_text(
+    painter: &egui::Painter,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    outline: Color32,
+    anchor: Align2,
+    pos: Pos2,
+    max_width: f32,
+) {
+    let galley = fitted(painter, text, font, max_width);
+    let rect = anchor.anchor_size(pos, galley.size());
+    for (ox, oy) in [(-1.5, 0.0), (1.5, 0.0), (0.0, -1.5), (0.0, 1.5), (-1.2, -1.2), (1.2, -1.2), (-1.2, 1.2), (1.2, 1.2)] {
+        painter.galley(rect.min + vec2(ox, oy), galley.clone(), outline);
+    }
+    painter.galley(rect.min, galley, color);
+}
+
 /// Cohesive Noir-Comic framed panel for tabs that reuse shared data tables/forms
 /// (Users, Details, Apps, Services, Startup, App history, Settings).
 pub(super) fn framed_page(
@@ -1438,47 +1459,69 @@ pub(super) fn framed_page(
 ) {
     let ctx = ui.ctx().clone();
     ui.add_space(4.0);
-    // Bold slanted comic header banner with crimson backing slash and star accent.
+    // Bold slanted comic header banner with crimson backing slash, speed-stripes, and star accents.
     let (head_rect, _) =
-        ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+        ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
     let painter = ui.painter();
-    let tag_w = (title.len() as f32 * 10.5 + 36.0).clamp(150.0, head_rect.width() * 0.6);
-    let tag = Rect::from_min_size(head_rect.min + vec2(8.0, 2.0), vec2(tag_w, 28.0));
+    let tag_w = (title.len() as f32 * 12.0 + 48.0).clamp(180.0, head_rect.width() * 0.65);
+    let tag = Rect::from_min_size(head_rect.min + vec2(10.0, 3.0), vec2(tag_w, 32.0));
     painter.add(Shape::convex_polygon(
-        slant_quad(tag.translate(vec2(-5.0, -2.0)), SKEW),
+        slant_quad(tag.translate(vec2(-6.0, -3.0)), SKEW + 4.0),
         RED,
         Stroke::NONE,
     ));
     painter.add(Shape::convex_polygon(
-        slant_quad(tag, SKEW),
+        slant_quad(tag, SKEW + 4.0),
         BLACK,
-        Stroke::new(2.0_f32, WHITE),
+        Stroke::new(2.2_f32, WHITE),
     ));
     paint_star(
         painter,
-        pos2(tag.left() + 18.0, tag.center().y),
-        6.5,
+        pos2(tag.left() + 20.0, tag.center().y),
+        8.0,
         RED,
-        Stroke::new(1.2_f32, WHITE),
+        Stroke::new(1.5_f32, WHITE),
     );
-    paint_text(
+    paint_outlined_text(
         painter,
         title,
-        bold(&ctx, 13.5),
+        bold(&ctx, 18.0),
         WHITE,
+        BLACK,
         Align2::LEFT_CENTER,
-        pos2(tag.left() + 30.0, tag.center().y + 0.5),
-        tag.width() - 38.0,
+        pos2(tag.left() + 34.0, tag.center().y + 0.5),
+        tag.width() - 44.0,
     );
-    if !subtitle.is_empty() && head_rect.width() > tag_w + 140.0 {
+    // Decorative trailing slanted crimson bars on the right side of the header.
+    let mut sx = tag.right() + 18.0;
+    for i in 0..3 {
+        if sx + 16.0 > head_rect.right() - 180.0 {
+            break;
+        }
+        let bar = Rect::from_min_size(pos2(sx, tag.top() + 6.0), vec2(10.0, 20.0));
+        painter.add(Shape::convex_polygon(
+            slant_quad(bar, 8.0),
+            if i == 0 { RED } else { Color32::from_rgb(56, 56, 66) },
+            Stroke::NONE,
+        ));
+        sx += 16.0;
+    }
+    if !subtitle.is_empty() && head_rect.width() > tag_w + 150.0 {
+        paint_star(
+            painter,
+            pos2(head_rect.right() - 14.0, tag.center().y),
+            6.5,
+            BLACK,
+            Stroke::new(1.2_f32, RED),
+        );
         paint_text(
             painter,
             subtitle,
-            bold(&ctx, 11.0),
+            bold(&ctx, 11.5),
             MUTED_ON_WHITE,
             Align2::RIGHT_CENTER,
-            pos2(head_rect.right() - 8.0, tag.center().y + 0.5),
-            head_rect.width() - tag_w - 32.0,
+            pos2(head_rect.right() - 28.0, tag.center().y + 0.5),
+            head_rect.width() - tag_w - 58.0,
         );
     }
 
@@ -1488,6 +1531,10 @@ pub(super) fn framed_page(
         return;
     }
     paint_panel(ui, panel);
+    // Subtle corner comic stars inside the obsidian frame.
+    let bg = ui.painter();
+    paint_star(bg, pos2(panel.right() - 28.0, panel.bottom() - 28.0), 18.0, Color32::from_rgb(34, 10, 14), Stroke::NONE);
+    paint_star(bg, pos2(panel.right() - 62.0, panel.bottom() - 18.0), 9.0, Color32::from_rgb(44, 12, 16), Stroke::NONE);
     ui.scope_builder(
         UiBuilder::new().max_rect(panel.shrink2(vec2(14.0, 12.0))),
         |ui| {
@@ -1495,8 +1542,9 @@ pub(super) fn framed_page(
             visuals.override_text_color = Some(WHITE);
             visuals.panel_fill = BLACK;
             visuals.window_fill = BLACK;
-            visuals.faint_bg_color = OBSIDIAN;
+            visuals.faint_bg_color = Color32::from_rgb(24, 24, 30);
             visuals.extreme_bg_color = Color32::from_rgb(16, 16, 20);
+            visuals.striped = true;
             visuals.selection.bg_fill = RED;
             visuals.selection.stroke = Stroke::new(1.5_f32, WHITE);
             visuals.widgets.noninteractive.bg_fill = BLACK;
