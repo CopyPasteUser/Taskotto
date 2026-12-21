@@ -1526,6 +1526,39 @@ pub(super) fn framed_page(
     }
 
     ui.add_space(4.0);
+    // 3-card Phantom KPI summary strip above every non-Performance tab so all
+    // pages share the same visual punch as the Performance tab.
+    if let Some(snapshot) = app.snapshot.clone() {
+        let strip_w = ui.available_width();
+        if strip_w >= 420.0 {
+            let gap = 12.0;
+            let cw = (strip_w - gap * 2.0) / 3.0;
+            let mem_frac = snapshot.memory.used_fraction();
+            let mem_pct = mem_frac * 100.0;
+            let cpu_pct = snapshot.cpu_percent;
+            let proc_cnt = snapshot.processes.len();
+            let kpis = [
+                ("CPU LOAD", format!("{cpu_pct:.0}%"), cpu_pct / 100.0),
+                ("MEMORY", format!("{mem_pct:.0}%"), mem_frac),
+                ("PROCESSES", format!("{proc_cnt}"), (proc_cnt as f32 / 300.0).clamp(0.0, 1.0)),
+            ];
+            let (strip_rect, _) = ui.allocate_exact_size(vec2(strip_w, 54.0), Sense::hover());
+            let sp = ui.painter();
+            for (i, (label, val, frac)) in kpis.iter().enumerate() {
+                let x = strip_rect.left() + i as f32 * (cw + gap);
+                let card = Rect::from_min_size(pos2(x, strip_rect.top() + 2.0), vec2(cw, 48.0));
+                sp.add(Shape::convex_polygon(slant_quad(card.translate(vec2(4.0, 4.0)), 8.0), RED, Stroke::NONE));
+                sp.add(Shape::convex_polygon(slant_quad(card, 8.0), BLACK, Stroke::new(2.0_f32, WHITE)));
+                paint_star(sp, pos2(card.left() + 18.0, card.center().y), 7.0, RED, Stroke::new(1.2_f32, WHITE));
+                paint_text(sp, label, bold(&ctx, 10.5), MUTED_ON_BLACK, Align2::LEFT_CENTER, pos2(card.left() + 30.0, card.top() + 14.0), cw - 90.0);
+                paint_outlined_text(sp, val, bold(&ctx, 18.0), WHITE, BLACK, Align2::RIGHT_CENTER, pos2(card.right() - 16.0, card.center().y - 3.0), 86.0);
+                let bar = Rect::from_min_size(pos2(card.left() + 30.0, card.bottom() - 11.0), vec2((cw - 48.0).max(20.0), 5.0));
+                sp.rect_filled(bar, 0.0, Color32::from_rgb(44, 44, 52));
+                sp.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * frac.clamp(0.0, 1.0), bar.height())), 0.0, RED);
+            }
+            ui.add_space(6.0);
+        }
+    }
     let panel = ui.available_rect_before_wrap();
     if panel.height() < 60.0 {
         return;
