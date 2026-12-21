@@ -1726,7 +1726,7 @@ impl TaskottoApp {
         }
     }
 
-    fn preferences_contents(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn preferences_contents(&mut self, ui: &mut egui::Ui) {
         let xp = matches!(self.settings.theme, Theme::XpLuna | Theme::Windows98);
         ui.label(
             RichText::new(if xp {
@@ -2873,26 +2873,14 @@ impl TaskottoApp {
                         self.processes_page(ui)
                     }
                     Page::Details if rices::phantom_active(self) => {
-                        rices::phantom_framed(
-                            self,
-                            ui,
-                            "DETAILS // RAW",
-                            "ALL PROCESS FIELDS",
-                            |app, ui| app.details_page(ui),
-                        );
+                        rices::phantom_details(self, ui);
                     }
                     Page::Details => self.details_page(ui),
                     Page::Services => rices::services(self, ui),
                     Page::MacEnergy => rices::mac_energy(self, ui),
                     Page::MacDisk => rices::mac_disk(self, ui),
                     Page::Preferences if rices::phantom_active(self) => {
-                        rices::phantom_framed(
-                            self,
-                            ui,
-                            "SETTINGS // CONFIG",
-                            "TASKOTTO PREFERENCES",
-                            |app, ui| app.preferences_page(ui),
-                        );
+                        rices::phantom_preferences(self, ui);
                     }
                     Page::Preferences => self.preferences_page(ui),
                 }

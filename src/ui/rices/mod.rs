@@ -197,7 +197,7 @@ pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 
 pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     if phantom::active(app) {
-        return phantom::framed_page(app, ui, "USERS // SESSIONS", "ACTIVE ACCOUNTS", users::page);
+        return phantom::users(app, ui);
     }
     if win10::modern(app) {
         return win10::users(app, ui);
@@ -214,13 +214,7 @@ pub(super) fn xp_details(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 
 pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     if phantom::active(app) {
-        return phantom::framed_page(
-            app,
-            ui,
-            "APPS // RUNNING",
-            "OPEN WINDOWS",
-            applications::page,
-        );
+        return phantom::applications(app, ui);
     }
     if app.settings.theme == Theme::Windows98 {
         return classic98::close_program(app, ui);
@@ -328,14 +322,12 @@ pub(super) fn phantom_performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     phantom::performance(app, ui);
 }
 
-pub(super) fn phantom_framed(
-    app: &mut TaskottoApp,
-    ui: &mut egui::Ui,
-    title: &str,
-    subtitle: &str,
-    body: impl FnOnce(&mut TaskottoApp, &mut egui::Ui),
-) {
-    phantom::framed_page(app, ui, title, subtitle, body);
+pub(super) fn phantom_details(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    phantom::details(app, ui);
+}
+
+pub(super) fn phantom_preferences(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    phantom::preferences(app, ui);
 }
 
 fn is_xp(app: &TaskottoApp) -> bool {

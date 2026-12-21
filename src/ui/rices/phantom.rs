@@ -1409,25 +1409,629 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         });
 }
 
-/// The network page: one wide activity card with the same real data.
+/// The network page: banner + 3 KPI cards + wide activity card with real data.
 pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let Some(snapshot) = app.snapshot.clone() else {
         ui.spinner();
         ui.label("Reading network activity…");
         return;
     };
-    ui.add_space(4.0);
+    let ctx = ui.ctx().clone();
+    paint_page_banner(ui, &ctx, "NETWORK // TRAFFIC", "LIVE INTERFACE THROUGHPUT");
+    let rx = snapshot.rates.received_per_second;
+    let tx = snapshot.rates.sent_per_second;
+    let peak = graph_max(&app.history.received, &app.history.sent).max(1.0);
+    paint_kpi_strip(
+        ui,
+        &ctx,
+        &[
+            ("DOWNLOAD", format::rate(rx), (rx as f32 / peak).clamp(0.0, 1.0)),
+            ("UPLOAD", format::rate(tx), (tx as f32 / peak).clamp(0.0, 1.0)),
+            ("PEAK RATE", format::rate(peak as u64), 1.0),
+        ],
+    );
     let width = ui.available_width() - 6.0;
-    let height = (ui.available_height() - 60.0).clamp(BIG_CARD + 40.0, 380.0);
+    let height = (ui.available_height() - 78.0).clamp(BIG_CARD + 30.0, 360.0);
     draw_card(ui, vec2(width, height), Card::Network, true, |ui| {
         card_body(app, &snapshot, ui, Card::Network);
     });
     ui.add_space(10.0);
-    ui.label(
-        RichText::new("All non-loopback interfaces, bytes per second. Virtual interfaces can double-count traffic; link speed and connection state are not inferred from byte counters.")
-            .small()
-            .color(MUTED_ON_WHITE),
+    let note_rect = Rect::from_min_size(ui.cursor().min, vec2(width, 34.0));
+    paint_panel(ui, note_rect);
+    ui.painter().text(
+        note_rect.left_center() + vec2(12.0, 0.0),
+        Align2::LEFT_CENTER,
+        "All non-loopback interfaces, bytes per second. Virtual interfaces can double-count traffic; link speed and connection state are not inferred from byte counters.",
+        FontId::proportional(11.0),
+        MUTED_ON_BLACK,
     );
+    ui.advance_cursor_after_rect(note_rect);
+}
+
+fn paint_page_banner(ui: &mut egui::Ui, ctx: &egui::Context, title: &str, subtitle: &str) {
+    ui.add_space(4.0);
+    let (head_rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
+    let painter = ui.painter();
+    let tag_w = (title.len() as f32 * 11.5 + 52.0).clamp(190.0, head_rect.width() * 0.65);
+    let tag = Rect::from_min_size(head_rect.min + vec2(10.0, 3.0), vec2(tag_w, 32.0));
+    painter.add(Shape::convex_polygon(
+        slant_quad(tag.translate(vec2(-6.0, -3.0)), SKEW + 4.0),
+        RED,
+        Stroke::NONE,
+    ));
+    painter.add(Shape::convex_polygon(
+        slant_quad(tag, SKEW + 4.0),
+        BLACK,
+        Stroke::new(2.2_f32, WHITE),
+    ));
+    paint_star(
+        painter,
+        pos2(tag.left() + 20.0, tag.center().y),
+        8.0,
+        RED,
+        Stroke::new(1.5_f32, WHITE),
+    );
+    paint_outlined_text(
+        painter,
+        title,
+        bold(ctx, 18.0),
+        WHITE,
+        BLACK,
+        Align2::LEFT_CENTER,
+        pos2(tag.left() + 34.0, tag.center().y + 0.5),
+        tag.width() - 44.0,
+    );
+    let mut sx = tag.right() + 18.0;
+    for i in 0..3 {
+        if sx + 16.0 > head_rect.right() - 180.0 {
+            break;
+        }
+        let bar = Rect::from_min_size(pos2(sx, tag.top() + 6.0), vec2(10.0, 20.0));
+        painter.add(Shape::convex_polygon(
+            slant_quad(bar, 8.0),
+            if i == 0 {
+                RED
+            } else {
+                Color32::from_rgb(56, 56, 66)
+            },
+            Stroke::NONE,
+        ));
+        sx += 16.0;
+    }
+    if !subtitle.is_empty() && head_rect.width() > tag_w + 150.0 {
+        paint_star(
+            painter,
+            pos2(head_rect.right() - 14.0, tag.center().y),
+            6.5,
+            BLACK,
+            Stroke::new(1.2_f32, RED),
+        );
+        paint_text(
+            painter,
+            subtitle,
+            bold(ctx, 11.5),
+            MUTED_ON_WHITE,
+            Align2::RIGHT_CENTER,
+            pos2(head_rect.right() - 28.0, tag.center().y + 0.5),
+            head_rect.width() - tag_w - 58.0,
+        );
+    }
+    ui.add_space(4.0);
+}
+
+fn paint_kpi_strip(ui: &mut egui::Ui, ctx: &egui::Context, kpis: &[(&str, String, f32)]) {
+    let strip_w = ui.available_width();
+    if strip_w < 420.0 || kpis.is_empty() {
+        return;
+    }
+    let gap = 12.0;
+    let cw = (strip_w - gap * (kpis.len() - 1) as f32) / kpis.len() as f32;
+    let (strip_rect, _) = ui.allocate_exact_size(vec2(strip_w, 54.0), Sense::hover());
+    let sp = ui.painter();
+    for (i, (label, val, frac)) in kpis.iter().enumerate() {
+        let x = strip_rect.left() + i as f32 * (cw + gap);
+        let card = Rect::from_min_size(pos2(x, strip_rect.top() + 2.0), vec2(cw, 48.0));
+        sp.add(Shape::convex_polygon(
+            slant_quad(card.translate(vec2(4.0, 4.0)), 8.0),
+            RED,
+            Stroke::NONE,
+        ));
+        sp.add(Shape::convex_polygon(
+            slant_quad(card, 8.0),
+            BLACK,
+            Stroke::new(2.0_f32, WHITE),
+        ));
+        paint_star(
+            sp,
+            pos2(card.left() + 18.0, card.center().y),
+            7.0,
+            RED,
+            Stroke::new(1.2_f32, WHITE),
+        );
+        paint_text(
+            sp,
+            label,
+            bold(ctx, 10.5),
+            MUTED_ON_BLACK,
+            Align2::LEFT_CENTER,
+            pos2(card.left() + 30.0, card.top() + 14.0),
+            (cw - 108.0).max(40.0),
+        );
+        paint_outlined_text(
+            sp,
+            val,
+            bold(ctx, 17.5),
+            WHITE,
+            BLACK,
+            Align2::RIGHT_CENTER,
+            pos2(card.right() - 16.0, card.center().y - 3.0),
+            120.0,
+        );
+        let bar = Rect::from_min_size(
+            pos2(card.left() + 30.0, card.bottom() - 11.0),
+            vec2((cw - 48.0).max(20.0), 5.0),
+        );
+        sp.rect_filled(bar, 0.0, Color32::from_rgb(44, 44, 52));
+        sp.rect_filled(
+            Rect::from_min_size(bar.min, vec2(bar.width() * frac.clamp(0.0, 1.0), bar.height())),
+            0.0,
+            RED,
+        );
+    }
+    ui.add_space(8.0);
+}
+
+fn phantom_dark_visuals() -> egui::Visuals {
+    let mut visuals = egui::Visuals::dark();
+    visuals.override_text_color = Some(WHITE);
+    visuals.panel_fill = BLACK;
+    visuals.window_fill = BLACK;
+    visuals.faint_bg_color = Color32::from_rgb(24, 24, 32);
+    visuals.extreme_bg_color = Color32::from_rgb(16, 16, 22);
+    visuals.striped = true;
+    visuals.selection.bg_fill = RED;
+    visuals.selection.stroke = Stroke::new(1.5_f32, WHITE);
+    visuals.widgets.noninteractive.bg_fill = OBSIDIAN;
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, WHITE);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(72, 72, 86));
+    visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::ZERO;
+    visuals.widgets.inactive.bg_fill = Color32::from_rgb(32, 32, 42);
+    visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(32, 32, 42);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.5_f32, WHITE);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.5_f32, Color32::from_rgb(190, 190, 204));
+    visuals.widgets.inactive.corner_radius = egui::CornerRadius::ZERO;
+    visuals.widgets.hovered.bg_fill = RED;
+    visuals.widgets.hovered.weak_bg_fill = RED;
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.5_f32, WHITE);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(2.0_f32, WHITE);
+    visuals.widgets.hovered.corner_radius = egui::CornerRadius::ZERO;
+    visuals.widgets.active.bg_fill = RED_HOVER;
+    visuals.widgets.active.weak_bg_fill = RED_HOVER;
+    visuals.widgets.active.fg_stroke = Stroke::new(1.5_f32, WHITE);
+    visuals.widgets.active.bg_stroke = Stroke::new(2.0_f32, WHITE);
+    visuals.widgets.active.corner_radius = egui::CornerRadius::ZERO;
+    visuals
+}
+
+/// Native Phantom Users tab: per-UID obsidian comic cards with CPU/RSS bars.
+pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+    paint_page_banner(ui, &ctx, "USERS // OWNERS", "LIVE PROCESS OWNERS BY UID");
+    let Some(snapshot) = app.snapshot.clone() else {
+        ui.spinner();
+        ui.label("Reading process owners…");
+        return;
+    };
+    let mut groups: std::collections::BTreeMap<u32, Vec<ProcessRow>> =
+        std::collections::BTreeMap::new();
+    for row in app.processes() {
+        groups.entry(row.process.user_id).or_default().push(row);
+    }
+    let total_rss: u64 = snapshot
+        .processes
+        .iter()
+        .fold(0_u64, |acc, p| acc.saturating_add(p.resident_bytes));
+    let total_mem_base = snapshot.memory.total.max(1) as f32;
+    paint_kpi_strip(
+        ui,
+        &ctx,
+        &[
+            ("OWNERS", format!("{}", groups.len()), (groups.len() as f32 / 12.0).clamp(0.0, 1.0)),
+            ("CPU LOAD", format!("{:.0}%", snapshot.cpu_percent), snapshot.cpu_percent / 100.0),
+            ("TOTAL RSS", format::bytes(total_rss), (total_rss as f32 / total_mem_base).clamp(0.0, 1.0)),
+        ],
+    );
+    if groups.is_empty() {
+        ui.label(RichText::new("No matching process owners.").color(MUTED_ON_WHITE));
+        return;
+    }
+    egui::ScrollArea::vertical()
+        .id_salt("phantom-users-scroll")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            for (uid, rows) in &groups {
+                let name = app
+                    .users
+                    .get(uid)
+                    .cloned()
+                    .unwrap_or_else(|| uid.to_string());
+                let cpu: f32 = rows.iter().map(|r| r.process.cpu_percent).sum();
+                let mem: u64 = rows
+                    .iter()
+                    .fold(0_u64, |s, r| s.saturating_add(r.process.resident_bytes));
+                let open_id = ui.make_persistent_id(("phantom-user-open", uid));
+                let mut is_open = ctx
+                    .data(|d| d.get_temp::<bool>(open_id))
+                    .unwrap_or(*uid == app.my_uid);
+
+                let card_w = (ui.available_width() - 8.0).max(240.0);
+                let (hdr_rect, hdr_resp) =
+                    ui.allocate_exact_size(vec2(card_w, 46.0), Sense::click());
+                if hdr_resp.clicked() {
+                    is_open = !is_open;
+                    ctx.data_mut(|d| d.insert_temp(open_id, is_open));
+                }
+                let p = ui.painter();
+                // Drop shadow + obsidian header bar with crimson left stripe.
+                p.rect_filled(hdr_rect.translate(vec2(4.0, 4.0)), 0.0, Color32::from_rgb(30, 30, 36));
+                p.rect_filled(
+                    hdr_rect,
+                    0.0,
+                    if hdr_resp.hovered() {
+                        Color32::from_rgb(38, 14, 18)
+                    } else {
+                        BLACK
+                    },
+                );
+                p.rect_filled(
+                    Rect::from_min_size(hdr_rect.min, vec2(6.0, hdr_rect.height())),
+                    0.0,
+                    RED,
+                );
+                p.rect_stroke(hdr_rect, 0.0, Stroke::new(2.0_f32, WHITE), egui::StrokeKind::Inside);
+                let chevron = if is_open { "▼" } else { "▶" };
+                paint_text(
+                    p,
+                    &format!("{chevron}  {}  //  UID {uid}", name.to_uppercase()),
+                    bold(&ctx, 15.0),
+                    WHITE,
+                    Align2::LEFT_CENTER,
+                    pos2(hdr_rect.left() + 18.0, hdr_rect.center().y),
+                    (card_w * 0.48).max(120.0),
+                );
+                let meta = format!(
+                    "{} PROCS   ·   CPU {cpu:.1}%   ·   RSS {}",
+                    rows.len(),
+                    format::bytes(mem)
+                );
+                paint_text(
+                    p,
+                    &meta,
+                    bold(&ctx, 12.0),
+                    if is_open { WHITE } else { MUTED_ON_BLACK },
+                    Align2::RIGHT_CENTER,
+                    pos2(hdr_rect.right() - 16.0, hdr_rect.center().y),
+                    (card_w * 0.48).max(120.0),
+                );
+
+                if is_open {
+                    let max_show = rows.len().min(10);
+                    let body_h = 34.0 + max_show as f32 * 28.0 + 12.0;
+                    let (body_rect, _) =
+                        ui.allocate_exact_size(vec2(card_w, body_h), Sense::hover());
+                    ui.painter().rect_filled(body_rect, 0.0, OBSIDIAN);
+                    ui.painter().rect_stroke(
+                        body_rect,
+                        0.0,
+                        Stroke::new(1.5_f32, Color32::from_rgb(80, 80, 96)),
+                        egui::StrokeKind::Inside,
+                    );
+                    ui.scope_builder(
+                        UiBuilder::new().max_rect(body_rect.shrink2(vec2(12.0, 8.0))),
+                        |ui| {
+                            ui.visuals_mut().override_text_color = Some(WHITE);
+                            ui.horizontal(|ui| {
+                                let w = ui.available_width();
+                                let col_name = (w - 280.0).max(120.0);
+                                ui.add_sized([col_name, 22.0], egui::Label::new(RichText::new("PROCESS").font(bold(&ctx, 12.0)).color(MUTED_ON_BLACK)));
+                                ui.add_sized([62.0, 22.0], egui::Label::new(RichText::new("PID").font(bold(&ctx, 12.0)).color(MUTED_ON_BLACK)));
+                                ui.add_sized([62.0, 22.0], egui::Label::new(RichText::new("CPU").font(bold(&ctx, 12.0)).color(MUTED_ON_BLACK)));
+                                ui.add_sized([76.0, 22.0], egui::Label::new(RichText::new("RSS").font(bold(&ctx, 12.0)).color(MUTED_ON_BLACK)));
+                            });
+                            ui.add_space(2.0);
+                            for (ri, r) in rows.iter().take(max_show).enumerate() {
+                                let proc = &r.process;
+                                let sel = app.selected == Some((proc.pid, proc.start_ticks));
+                                let row_bg = if sel {
+                                    RED
+                                } else if ri % 2 == 0 {
+                                    BLACK
+                                } else {
+                                    Color32::from_rgb(26, 26, 34)
+                                };
+                                let rw = ui.available_width();
+                                let (rr, rresp) = ui.allocate_exact_size(vec2(rw, 26.0), Sense::click());
+                                ui.painter().rect_filled(rr, 0.0, row_bg);
+                                if rresp.clicked() {
+                                    app.selected = Some((proc.pid, proc.start_ticks));
+                                }
+                                let col_name = (rw - 280.0).max(120.0);
+                                paint_text(ui.painter(), &proc.name, FontId::proportional(12.5), WHITE, Align2::LEFT_CENTER, pos2(rr.left() + 8.0, rr.center().y), col_name - 8.0);
+                                paint_text(ui.painter(), &proc.pid.to_string(), FontId::monospace(11.5), WHITE, Align2::LEFT_CENTER, pos2(rr.left() + col_name + 4.0, rr.center().y), 58.0);
+                                paint_text(ui.painter(), &format!("{:.1}%", proc.cpu_percent), FontId::monospace(11.5), WHITE, Align2::LEFT_CENTER, pos2(rr.left() + col_name + 66.0, rr.center().y), 58.0);
+                                paint_text(ui.painter(), &format::bytes(proc.resident_bytes), FontId::monospace(11.5), WHITE, Align2::LEFT_CENTER, pos2(rr.left() + col_name + 128.0, rr.center().y), 74.0);
+                                let btn_rect = Rect::from_min_size(pos2(rr.right() - 74.0, rr.top() + 3.0), vec2(68.0, 20.0));
+                                let bresp = ui.interact(btn_rect, egui::Id::new(("ph-user-insp", proc.pid, proc.start_ticks)), Sense::click());
+                                ui.painter().rect_filled(btn_rect, 0.0, if bresp.hovered() { RED_HOVER } else { Color32::from_rgb(44, 44, 56) });
+                                ui.painter().rect_stroke(btn_rect, 0.0, Stroke::new(1.0_f32, WHITE), egui::StrokeKind::Inside);
+                                paint_text(ui.painter(), "INSPECT", bold(&ctx, 10.0), WHITE, Align2::CENTER_CENTER, btn_rect.center(), 62.0);
+                                if bresp.clicked() {
+                                    app.selected = Some((proc.pid, proc.start_ticks));
+                                    app.page = Page::Details;
+                                }
+                            }
+                        },
+                    );
+                }
+                ui.add_space(10.0);
+            }
+        });
+}
+
+/// Native Phantom Details tab: hero card + 2-column telemetry cards + comic action bar.
+pub(super) fn details(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+    paint_page_banner(ui, &ctx, "DETAILS // INSPECTOR", "SELECTED PROCESS TELEMETRY");
+    let Some(process) = app.selected_process().cloned() else {
+        let card_w = (ui.available_width() - 8.0).max(260.0);
+        let (rect, _) = ui.allocate_exact_size(vec2(card_w, 128.0), Sense::hover());
+        paint_panel(ui, rect);
+        ui.scope_builder(UiBuilder::new().max_rect(rect.shrink2(vec2(20.0, 18.0))), |ui| {
+            ui.label(RichText::new("NO PROCESS SELECTED").font(bold(&ctx, 20.0)).color(WHITE));
+            ui.add_space(6.0);
+            ui.label(RichText::new("Select a process from Processes, Users, or Apps to inspect live telemetry.").color(MUTED_ON_BLACK));
+            ui.add_space(12.0);
+            if comic_button_ex(ui, "GO TO PROCESSES", Tone::Primary, true, false, Look::default()).clicked() {
+                app.page = Page::Processes;
+            }
+        });
+        return;
+    };
+
+    let mem_total = app
+        .snapshot
+        .as_ref()
+        .map(|s| s.memory.total.max(1))
+        .unwrap_or(1) as f32;
+    let user_name = app
+        .users
+        .get(&process.user_id)
+        .cloned()
+        .unwrap_or_else(|| process.user_id.to_string());
+
+    egui::ScrollArea::vertical()
+        .id_salt("phantom-details-scroll")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            let w = (ui.available_width() - 8.0).max(260.0);
+            // Hero card.
+            let (hero, _) = ui.allocate_exact_size(vec2(w, 122.0), Sense::hover());
+            paint_panel(ui, hero);
+            ui.painter().rect_filled(Rect::from_min_size(hero.min, vec2(8.0, hero.height())), 0.0, RED);
+            ui.scope_builder(UiBuilder::new().max_rect(hero.shrink2(vec2(20.0, 12.0))), |ui| {
+                ui.visuals_mut().override_text_color = Some(WHITE);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(process.name.to_uppercase()).font(bold(&ctx, 22.0)).color(WHITE));
+                    ui.add_space(10.0);
+                    ui.label(RichText::new(format!("[ PID {} ]", process.pid)).font(bold(&ctx, 13.0)).color(RED_HOVER));
+                    ui.label(RichText::new(format!("[ {} ]", state_name(process.state).to_uppercase())).font(bold(&ctx, 12.0)).color(MUTED_ON_BLACK));
+                });
+                ui.label(RichText::new(&process.command).small().color(MUTED_ON_BLACK));
+                ui.add_space(8.0);
+                let hw = ui.available_width();
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width((hw - 20.0) * 0.5);
+                        ui.label(RichText::new(format!("CPU  {:.1}%", process.cpu_percent)).font(bold(&ctx, 12.0)).color(WHITE));
+                        stripe_bar(ui, (process.cpu_percent / 100.0).clamp(0.0, 1.0), 16.0);
+                    });
+                    ui.add_space(16.0);
+                    ui.vertical(|ui| {
+                        ui.set_width((hw - 20.0) * 0.5);
+                        ui.label(RichText::new(format!("RSS  {}", format::bytes(process.resident_bytes))).font(bold(&ctx, 12.0)).color(WHITE));
+                        stripe_bar(ui, (process.resident_bytes as f32 / mem_total).clamp(0.0, 1.0), 16.0);
+                    });
+                });
+            });
+            ui.add_space(12.0);
+
+            // 2-column spec cards.
+            let half_w = ((w - 14.0) * 0.5).max(200.0);
+            let draw_kv_card = |ui: &mut egui::Ui, heading: &str, rows: &[(&str, String)]| {
+                let ch = 36.0 + rows.len() as f32 * 22.0 + 10.0;
+                let (rect, _) = ui.allocate_exact_size(vec2(half_w, ch), Sense::hover());
+                paint_panel(ui, rect);
+                ui.scope_builder(UiBuilder::new().max_rect(rect.shrink2(vec2(14.0, 10.0))), |ui| {
+                    ui.label(RichText::new(format!("★ {heading}")).font(bold(&ctx, 13.5)).color(RED_HOVER));
+                    ui.add_space(4.0);
+                    for (k, v) in rows {
+                        ui.horizontal(|ui| {
+                            ui.add_sized([half_w * 0.48, 19.0], egui::Label::new(RichText::new(*k).small().color(MUTED_ON_BLACK)));
+                            ui.label(RichText::new(v).small().color(WHITE));
+                        });
+                    }
+                });
+            };
+            ui.horizontal(|ui| {
+                draw_kv_card(
+                    ui,
+                    "IDENTITY & SCHEDULING",
+                    &[
+                        ("User", user_name),
+                        ("Parent PID", process.parent_pid.to_string()),
+                        ("Nice", process.nice.to_string()),
+                        ("CPUs allowed", process.cpus_allowed_list.clone().unwrap_or_else(|| "Unavailable".into())),
+                        ("Started", format::local_timestamp(process.start_unix_seconds)),
+                        ("Runtime", format::process_age(process.elapsed_seconds)),
+                    ],
+                );
+                ui.add_space(14.0);
+                draw_kv_card(
+                    ui,
+                    "MEMORY & DISK I/O",
+                    &[
+                        ("Resident (RSS)", format::bytes(process.resident_bytes)),
+                        ("Virtual", format::bytes(process.virtual_bytes)),
+                        ("Threads", process.threads.to_string()),
+                        ("Read total", format_process_io(process.io_accessible, process.read_bytes, false)),
+                        ("Read / sec", format_process_io(process.io_accessible, process.read_per_second, true)),
+                        ("Write / sec", format_process_io(process.io_accessible, process.written_per_second, true)),
+                    ],
+                );
+            });
+            ui.add_space(12.0);
+
+            // Actions + extra inspection controls card.
+            let (act_rect, _) = ui.allocate_exact_size(vec2(w, 126.0), Sense::hover());
+            paint_panel(ui, act_rect);
+            ui.scope_builder(UiBuilder::new().max_rect(act_rect.shrink2(vec2(16.0, 12.0))), |ui| {
+                *ui.visuals_mut() = phantom_dark_visuals();
+                ui.label(RichText::new("★ PROCESS ACTIONS").font(bold(&ctx, 14.0)).color(WHITE));
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    let allowed = can_signal_process(&process);
+                    for (action, tone) in [
+                        (SignalAction::Terminate, Tone::Primary),
+                        (SignalAction::Stop, Tone::Secondary),
+                        (SignalAction::Continue, Tone::Secondary),
+                        (SignalAction::ForceKill, Tone::Primary),
+                    ] {
+                        if comic_button_ex(ui, action.label(), tone, allowed, false, Look::default()).clicked() {
+                            app.queue_action(action);
+                        }
+                    }
+                });
+                ui.add_space(8.0);
+                ui.horizontal_wrapped(|ui| {
+                    app.process_follow_controls(ui);
+                    app.pss_inspection_controls(ui);
+                    app.cgroup_inspection_controls(ui);
+                });
+            });
+        });
+}
+
+/// Native Phantom Applications tab: dark obsidian comic table of current-user processes.
+pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+    paint_page_banner(ui, &ctx, "APPS // USER TASKS", "CURRENT USER LINUX PROCESSES");
+    let Some(snapshot) = app.snapshot.clone() else {
+        ui.spinner();
+        ui.label("Reading processes…");
+        return;
+    };
+    let rows: Vec<ProcessRow> = app
+        .processes()
+        .into_iter()
+        .filter(|r| r.process.user_id == app.my_uid)
+        .collect();
+    let user_cpu: f32 = rows.iter().map(|r| r.process.cpu_percent).sum();
+    let user_rss: u64 = rows
+        .iter()
+        .fold(0_u64, |acc, r| acc.saturating_add(r.process.resident_bytes));
+    let mem_base = snapshot.memory.total.max(1) as f32;
+    paint_kpi_strip(
+        ui,
+        &ctx,
+        &[
+            ("USER TASKS", format!("{}", rows.len()), (rows.len() as f32 / 150.0).clamp(0.0, 1.0)),
+            ("ACTIVE CPU", format!("{user_cpu:.1}%"), (user_cpu / 100.0).clamp(0.0, 1.0)),
+            ("USER RSS", format::bytes(user_rss), (user_rss as f32 / mem_base).clamp(0.0, 1.0)),
+        ],
+    );
+
+    let panel_h = (ui.available_height() - 56.0).max(120.0);
+    let panel = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), panel_h));
+    paint_panel(ui, panel);
+    ui.scope_builder(UiBuilder::new().max_rect(panel.shrink2(vec2(10.0, 8.0))), |ui| {
+        let w = ui.available_width();
+        let col_task = (w - 300.0).max(140.0);
+        let (hdr, _) = ui.allocate_exact_size(vec2(w, 26.0), Sense::hover());
+        ui.painter().rect_filled(
+            Rect::from_min_size(pos2(hdr.left(), hdr.bottom() - 2.0), vec2(w, 2.0)),
+            0.0,
+            WHITE,
+        );
+        paint_text(ui.painter(), "TASK", bold(&ctx, 13.0), WHITE, Align2::LEFT_CENTER, pos2(hdr.left() + 8.0, hdr.center().y), col_task);
+        paint_text(ui.painter(), "STATUS", bold(&ctx, 13.0), WHITE, Align2::LEFT_CENTER, pos2(hdr.left() + col_task + 6.0, hdr.center().y), 90.0);
+        paint_text(ui.painter(), "CPU", bold(&ctx, 13.0), WHITE, Align2::RIGHT_CENTER, pos2(hdr.left() + col_task + 150.0, hdr.center().y), 56.0);
+        paint_text(ui.painter(), "MEMORY", bold(&ctx, 13.0), WHITE, Align2::RIGHT_CENTER, pos2(hdr.left() + col_task + 230.0, hdr.center().y), 74.0);
+        paint_text(ui.painter(), "PID", bold(&ctx, 13.0), WHITE, Align2::RIGHT_CENTER, pos2(hdr.right() - 8.0, hdr.center().y), 56.0);
+
+        egui::ScrollArea::vertical()
+            .id_salt("phantom-apps-scroll")
+            .auto_shrink([false, false])
+            .show_rows(ui, 26.0, rows.len(), |ui, range| {
+                for i in range {
+                    let p = &rows[i].process;
+                    let sel = app.selected == Some((p.pid, p.start_ticks));
+                    let (rr, resp) = ui.allocate_exact_size(vec2(w, 26.0), Sense::click());
+                    let bg = if sel {
+                        RED
+                    } else if resp.hovered() {
+                        Color32::from_rgb(48, 16, 22)
+                    } else if i % 2 == 0 {
+                        BLACK
+                    } else {
+                        OBSIDIAN
+                    };
+                    ui.painter().rect_filled(rr, 0.0, bg);
+                    if resp.clicked() {
+                        app.selected = Some((p.pid, p.start_ticks));
+                    }
+                    if resp.double_clicked() {
+                        app.selected = Some((p.pid, p.start_ticks));
+                        app.page = Page::Details;
+                    }
+                    paint_text(ui.painter(), &p.name, FontId::proportional(13.0), WHITE, Align2::LEFT_CENTER, pos2(rr.left() + 8.0, rr.center().y), col_task - 10.0);
+                    paint_text(ui.painter(), state_name(p.state), FontId::proportional(12.0), if sel { WHITE } else { MUTED_ON_BLACK }, Align2::LEFT_CENTER, pos2(rr.left() + col_task + 6.0, rr.center().y), 86.0);
+                    paint_text(ui.painter(), &format!("{:.1}%", p.cpu_percent), FontId::monospace(12.0), WHITE, Align2::RIGHT_CENTER, pos2(rr.left() + col_task + 150.0, rr.center().y), 56.0);
+                    paint_text(ui.painter(), &format::bytes(p.resident_bytes), FontId::monospace(12.0), WHITE, Align2::RIGHT_CENTER, pos2(rr.left() + col_task + 230.0, rr.center().y), 74.0);
+                    paint_text(ui.painter(), &p.pid.to_string(), FontId::monospace(12.0), if sel { WHITE } else { MUTED_ON_BLACK }, Align2::RIGHT_CENTER, pos2(rr.right() - 8.0, rr.center().y), 56.0);
+                }
+            });
+    });
+    ui.advance_cursor_after_rect(panel);
+    ui.add_space(10.0);
+    let can_act = app.selected_process().is_some_and(can_signal_process);
+    ui.horizontal(|ui| {
+        if comic_button_ex(ui, "INSPECT", Tone::Secondary, app.selected_process().is_some(), true, Look::default()).clicked() {
+            app.page = Page::Details;
+        }
+        ui.add_space(8.0);
+        if comic_button_ex(ui, "END TASK", Tone::Primary, can_act, true, Look::default()).clicked() {
+            app.queue_action(SignalAction::Terminate);
+        }
+    });
+}
+
+/// Native Phantom Settings tab: dark obsidian comic panel with crisp white text
+/// (eliminates the white-on-white frame from `preferences_page`).
+pub(super) fn preferences(app: &mut TaskottoApp, ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+    paint_page_banner(ui, &ctx, "SETTINGS // CONFIG", "TASKOTTO PREFERENCES");
+    let panel = ui.available_rect_before_wrap();
+    if panel.height() < 60.0 {
+        return;
+    }
+    paint_panel(ui, panel);
+    ui.scope_builder(UiBuilder::new().max_rect(panel.shrink2(vec2(18.0, 14.0))), |ui| {
+        *ui.visuals_mut() = phantom_dark_visuals();
+        ui.spacing_mut().button_padding = vec2(10.0, 5.0);
+        ui.spacing_mut().item_spacing = vec2(8.0, 7.0);
+        app.preferences_contents(ui);
+    });
+    ui.advance_cursor_after_rect(panel);
 }
 
 fn paint_outlined_text(
