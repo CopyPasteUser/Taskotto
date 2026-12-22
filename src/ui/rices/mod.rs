@@ -227,13 +227,7 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 
 pub(super) fn app_history(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     if phantom::active(app) {
-        return phantom::framed_page(
-            app,
-            ui,
-            "APP HISTORY",
-            "RESOURCE LOG",
-            system::app_history,
-        );
+        return phantom::framed_page(app, ui, "APP HISTORY", "RESOURCE LOG", system::app_history);
     }
     if win10::modern(app) {
         return win10::app_history(app, ui);

@@ -6,7 +6,7 @@ use crate::{
     ricepack::{self, LibraryEntry, RicePack},
     theme::ThemeStyle,
 };
-use eframe::egui::{self, Color32, RichText, Sense, Stroke, Vec2};
+use eframe::egui::{self, Color32, FontId, RichText, Sense, Stroke, Vec2};
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
@@ -1728,6 +1728,7 @@ impl TaskottoApp {
 
     pub(super) fn preferences_contents(&mut self, ui: &mut egui::Ui) {
         let xp = matches!(self.settings.theme, Theme::XpLuna | Theme::Windows98);
+        let title_family = egui::TextStyle::Heading.resolve(ui.style()).family;
         ui.label(
             RichText::new(if xp {
                 "Taskotto Properties"
@@ -1740,7 +1741,7 @@ impl TaskottoApp {
             } else {
                 "Preferences"
             })
-            .size(if xp { 17.0 } else { 24.0 })
+            .font(FontId::new(if xp { 17.0 } else { 24.0 }, title_family))
             .strong(),
         );
         ui.label(
@@ -3212,7 +3213,13 @@ fn preference_section(ui: &mut egui::Ui, title: &str, xp: bool) {
         ui.label(RichText::new(title).size(13.0).strong());
         ui.separator();
     } else {
-        ui.label(RichText::new(title).size(18.0).strong());
+        // The heading family, so a look with a display face can set it.
+        let family = egui::TextStyle::Heading.resolve(ui.style()).family;
+        ui.label(
+            RichText::new(title)
+                .font(FontId::new(18.0, family))
+                .strong(),
+        );
         ui.add_space(3.0);
     }
 }
