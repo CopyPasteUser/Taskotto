@@ -32,9 +32,9 @@ pub(crate) fn own_frame(theme: Theme) -> bool {
 pub(crate) fn window_title(theme: Theme) -> &'static str {
     match theme {
         Theme::Windows10 | Theme::XpLuna | Theme::Windows7 | Theme::Windows98 | Theme::Phantom => {
-            "Task Manager"
+            t("Task Manager")
         }
-        Theme::Macos => "Activity Monitor",
+        Theme::Macos => t("Activity Monitor"),
         _ => "Taskotto",
     }
 }
@@ -98,10 +98,10 @@ pub(crate) fn title_area(app: &mut TaskottoApp, ui: &mut egui::Ui, rect: Rect) {
     response.context_menu(|ui| {
         let large = maximized(ui.ctx());
         for (label, button, enabled) in [
-            ("Restore", Button::Maximize, large),
-            ("Minimize", Button::Minimize, true),
-            ("Maximize", Button::Maximize, !large),
-            ("Close", Button::Close, true),
+            (t("Restore"), Button::Maximize, large),
+            (t("Minimize"), Button::Minimize, true),
+            (t("Maximize"), Button::Maximize, !large),
+            (t("Close"), Button::Close, true),
         ] {
             if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
                 act(ui.ctx(), button);

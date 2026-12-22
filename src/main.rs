@@ -8,6 +8,7 @@ use std::{
 use taskotto::{
     config::{Settings, Theme, configured_theme},
     desktop, format,
+    i18n::tf,
     monitor::Monitor,
     ricepack::RicePack,
     ui::TaskottoApp,
@@ -75,9 +76,9 @@ fn load_startup_pack(
         Ok(pack) => Ok((Some(pack), None)),
         Err(error) if saved => Ok((
             None,
-            Some(format!(
-                "Saved startup RicePack unavailable (using normal theme selection): {}: {error}. Repair or clear it in Preferences → RicePack library",
-                path.display()
+            Some(tf(
+                "Saved startup RicePack unavailable (using normal theme selection): {}: {}. Repair or clear it in Preferences → RicePack library",
+                &[&path.display(), &error],
             )),
         )),
         Err(error) => Err(format!("invalid RicePack {}: {error}", path.display())),

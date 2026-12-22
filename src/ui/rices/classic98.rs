@@ -14,14 +14,16 @@ const NAVY: Color32 = Color32::from_rgb(0, 0, 128);
 
 // The Windows 98 dialog is intentionally the first screen, not an extra
 // "Applications" tab in a modern task manager.
-const TOOLS: [(Page, &str); 6] = [
-    (Page::Applications, "Close Program"),
-    (Page::Processes, "Processes"),
-    (Page::Performance, "Performance"),
-    (Page::Networking, "Network"),
-    (Page::Users, "Users"),
-    (Page::Preferences, "Options"),
-];
+fn tools() -> [(Page, &'static str); 6] {
+    [
+        (Page::Applications, t("Close Program")),
+        (Page::Processes, t("Processes")),
+        (Page::Performance, t("Performance")),
+        (Page::Networking, t("Network")),
+        (Page::Users, t("Users")),
+        (Page::Preferences, t("Options")),
+    ]
+}
 
 pub(super) fn navigation(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     if app.page == Page::Applications {
@@ -30,10 +32,10 @@ pub(super) fn navigation(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let paint = ComponentPaint::from_settings(&app.settings);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 3.0;
-        let width = ((ui.available_width() - 15.0) / TOOLS.len() as f32).clamp(74.0, 99.0);
-        for (page, label) in TOOLS {
+        let width = ((ui.available_width() - 15.0) / tools().len() as f32).clamp(74.0, 99.0);
+        for (page, label) in tools() {
             let label = if page == Page::Applications && width < 90.0 {
-                "Close"
+                t("Close")
             } else {
                 label
             };
@@ -65,16 +67,16 @@ pub(super) fn statusbar(app: &TaskottoApp, ctx: &egui::Context) {
             bevel_line(ui, paint);
             ui.horizontal_wrapped(|ui| {
                 if let Some(snapshot) = &app.snapshot {
-                    ui.label(format!("Processes: {}", snapshot.processes.len()));
+                    ui.label(tf("Processes: {}", &[&(snapshot.processes.len())]));
                     ui.separator();
                     ui.label(format!("CPU: {:.0}%", snapshot.cpu_percent));
                     ui.separator();
-                    ui.label(format!(
-                        "Memory: {:.0}%",
-                        snapshot.memory.used_fraction() * 100.0
+                    ui.label(tf(
+                        "Memory: {}%",
+                        &[&format!("{:.0}", snapshot.memory.used_fraction() * 100.0)],
                     ));
                 } else {
-                    ui.label("Reading Linux system information...");
+                    ui.label(t("Reading Linux system information..."));
                 }
             });
         });
@@ -125,16 +127,19 @@ pub(super) fn close_program(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             egui::Layout::top_down(Align::Min),
             |ui| {
                 ui.label(
-                    RichText::new("Select a program and click End Task to close it.").color(BLACK),
+                    RichText::new(t("Select a program and click End Task to close it."))
+                        .color(BLACK),
                 );
                 ui.add_space(3.0);
                 ui.label(
-                    RichText::new("Shows Linux processes owned by you, not desktop windows.")
-                        .small()
-                        .color(Color32::from_rgb(60, 60, 60)),
+                    RichText::new(t(
+                        "Shows Linux processes owned by you, not desktop windows.",
+                    ))
+                    .small()
+                    .color(Color32::from_rgb(60, 60, 60)),
                 );
                 ui.add_space(10.0);
-                ui.label(RichText::new("Running programs:").color(BLACK));
+                ui.label(RichText::new(t("Running programs:")).color(BLACK));
                 ui.add_space(3.0);
 
                 let rows = user_processes(app);
@@ -153,11 +158,11 @@ pub(super) fn close_program(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                             inset_list(ui, list_height, paint, |ui| {
                                 if app.snapshot.is_none() {
                                     ui.spinner();
-                                    ui.colored_label(paint.on_table(BLACK), "Reading /proc...");
+                                    ui.colored_label(paint.on_table(BLACK), t("Reading /proc..."));
                                 } else if rows.is_empty() {
                                     ui.colored_label(
                                         paint.on_table(BLACK),
-                                        "No matching user processes.",
+                                        t("No matching user processes."),
                                     );
                                 } else {
                                     egui::ScrollArea::vertical()
@@ -183,44 +188,45 @@ pub(super) fn close_program(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                         ui.spacing_mut().item_spacing.y = 8.0;
                         if bevel_button_enabled(
                             ui,
-                            "End Task",
+                            t("End Task"),
                             visible_selected(app, &rows),
                             [actions_width, 27.0],
                             paint,
                         )
-                        .on_hover_text("Send SIGTERM after PID-safe confirmation")
+                        .on_hover_text(t("Send SIGTERM after PID-safe confirmation"))
                         .clicked()
                         {
                             app.queue_action(SignalAction::Terminate);
                         }
-                        if bevel_button(ui, "New Task...", false, [actions_width, 27.0], paint)
+                        if bevel_button(ui, t("New Task..."), false, [actions_width, 27.0], paint)
                             .clicked()
                         {
                             app.new_task.open = true;
                             app.new_task.error = None;
                         }
-                        if bevel_button(ui, "Refresh", false, [actions_width, 27.0], paint)
+                        if bevel_button(ui, t("Refresh"), false, [actions_width, 27.0], paint)
                             .clicked()
                         {
                             let _ = app.worker.commands.send(Command::Refresh);
                         }
-                        if bevel_button(ui, "Close", false, [actions_width, 27.0], paint).clicked()
+                        if bevel_button(ui, t("Close"), false, [actions_width, 27.0], paint)
+                            .clicked()
                         {
                             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                         }
                         ui.add_space(3.0);
-                        ui.menu_button("Tools >>", |ui| {
-                            for (page, label) in TOOLS.into_iter().skip(1) {
+                        ui.menu_button(t("Tools >>"), |ui| {
+                            for (page, label) in tools().into_iter().skip(1) {
                                 if ui.button(label).clicked() {
                                     app.page = page;
                                     ui.close();
                                 }
                             }
                             ui.separator();
-                            if ui.button("About Taskotto").clicked() {
-                                app.notification = Some(format!(
+                            if ui.button(t("About Taskotto")).clicked() {
+                                app.notification = Some(tf(
                                     "Taskotto {} · Windows 98-inspired Linux process manager",
-                                    env!("CARGO_PKG_VERSION")
+                                    &[&(env!("CARGO_PKG_VERSION"))],
                                 ));
                                 ui.close();
                             }
@@ -230,8 +236,9 @@ pub(super) fn close_program(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 ui.add_space(9.0);
                 let count = rows.len();
                 ui.label(
-                    RichText::new(format!(
-                        "{count} running user processes  ·  Ctrl+F: advanced search  ·  F5: refresh"
+                    RichText::new(tf(
+                        "{} running user processes  ·  Ctrl+F: advanced search  ·  F5: refresh",
+                        &[&(count)],
                     ))
                     .small()
                     .color(Color32::from_rgb(55, 55, 55)),
@@ -267,10 +274,9 @@ fn process_list_row(
         app.selected = Some((p.pid, p.start_ticks));
         app.page = Page::Details;
     }
-    response.on_hover_text(format!(
+    response.on_hover_text(tf(
         "PID {}  ·  {}  ·  double-click for details",
-        p.pid,
-        state_name(p.state)
+        &[&(p.pid), &(state_name(p.state))],
     ));
 }
 
@@ -325,18 +331,18 @@ fn process_name_cell(
 /// Windows 98 Close Program dialog and backed by the shared Linux monitor.
 pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let paint = ComponentPaint::from_settings(&app.settings);
-    ui.label(RichText::new("Processes (Linux)").size(15.0).strong());
+    ui.label(RichText::new(t("Processes (Linux)")).size(15.0).strong());
     ui.add_space(5.0);
     ui.horizontal_wrapped(|ui| {
         let search = ui.add_sized(
             [ui.available_width().min(225.0), 24.0],
-            egui::TextEdit::singleline(&mut app.query).hint_text("Find name or PID (Ctrl+F)"),
+            egui::TextEdit::singleline(&mut app.query).hint_text(t("Find name or PID (Ctrl+F)")),
         );
         if app.focus_search {
             search.request_focus();
             app.focus_search = false;
         }
-        if ui.small_button("Clear").clicked() {
+        if ui.small_button(t("Clear")).clicked() {
             app.query.clear();
         }
         egui::ComboBox::from_id_salt("classic98-sort")
@@ -366,7 +372,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     ui.add_space(7.0);
     if app.snapshot.is_none() {
         ui.spinner();
-        ui.label("Reading /proc...");
+        ui.label(t("Reading /proc..."));
         return;
     }
     let rows = app.processes();
@@ -377,10 +383,10 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         let name_width = (w - 225.0 - 3.0 * ui.spacing().item_spacing.x).max(150.0);
         ui.horizontal(|ui| {
             for (label, width, sort) in [
-                ("Image Name", name_width, SortBy::Name),
+                (t("Image Name"), name_width, SortBy::Name),
                 ("PID", 54.0, SortBy::Pid),
                 ("CPU", 55.0, SortBy::Cpu),
-                ("Memory (RSS)", 116.0, SortBy::Memory),
+                (t("Memory (RSS)"), 116.0, SortBy::Memory),
             ] {
                 if ui
                     .add_sized([width, 25.0], classic_button(label, width, false, paint))
@@ -400,7 +406,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         if rows.is_empty() {
             ui.colored_label(
                 paint.on_table(BLACK),
-                "No matching processes. Try clearing your search.",
+                t("No matching processes. Try clearing your search."),
             );
         } else {
             egui::ScrollArea::vertical()
@@ -447,7 +453,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         if bevel_button_enabled(
             ui,
-            "End Process",
+            t("End Process"),
             app.selected_process().is_some_and(can_signal_process),
             [115.0, 27.0],
             paint,
@@ -458,7 +464,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         }
         if bevel_button_enabled(
             ui,
-            "Details...",
+            t("Details..."),
             app.selected_process().is_some(),
             [98.0, 27.0],
             paint,
@@ -637,10 +643,10 @@ mod tests {
 
     #[test]
     fn classic98_has_accessible_advanced_pages_and_a_return_path() {
-        assert_eq!(TOOLS[0].0, Page::Applications);
-        assert!(TOOLS.iter().any(|(page, _)| *page == Page::Processes));
-        assert!(TOOLS.iter().any(|(page, _)| *page == Page::Performance));
-        assert!(TOOLS.iter().any(|(page, _)| *page == Page::Preferences));
+        assert_eq!(tools()[0].0, Page::Applications);
+        assert!(tools().iter().any(|(page, _)| *page == Page::Processes));
+        assert!(tools().iter().any(|(page, _)| *page == Page::Performance));
+        assert!(tools().iter().any(|(page, _)| *page == Page::Preferences));
     }
 
     #[test]

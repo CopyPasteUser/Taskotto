@@ -1,5 +1,6 @@
 //! PID-reuse-aware signals. pidfd pins the exact process, and the start tick is
 //! checked again before signalling. No sudo, polkit escalation or root daemon.
+use crate::i18n::t;
 use crate::monitor::{Process, start_ticks};
 use std::io;
 
@@ -14,10 +15,10 @@ pub enum SignalAction {
 impl SignalAction {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Terminate => "Terminate (SIGTERM)",
-            Self::ForceKill => "Force kill (SIGKILL)",
-            Self::Stop => "Pause (SIGSTOP)",
-            Self::Continue => "Resume (SIGCONT)",
+            Self::Terminate => t("Terminate (SIGTERM)"),
+            Self::ForceKill => t("Force kill (SIGKILL)"),
+            Self::Stop => t("Pause (SIGSTOP)"),
+            Self::Continue => t("Resume (SIGCONT)"),
         }
     }
 
@@ -35,7 +36,7 @@ pub fn send_signal(process: &Process, action: SignalAction) -> io::Result<()> {
     if process.pid <= 1 || process.pid == std::process::id() as i32 {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "Taskotto refuses to signal PID 1 or itself",
+            t("Taskotto refuses to signal PID 1 or itself"),
         ));
     }
     // Linux 5.3+; a pidfd avoids signalling a recycled PID between checks.
@@ -47,7 +48,7 @@ pub fn send_signal(process: &Process, action: SignalAction) -> io::Result<()> {
         if start_ticks(process.pid)? != process.start_ticks {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
-                "Process exited or its PID was reused; refresh the list",
+                t("Process exited or its PID was reused; refresh the list"),
             ));
         }
         let result = unsafe {

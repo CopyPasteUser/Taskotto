@@ -101,12 +101,12 @@ impl Col {
     fn title(self) -> &'static str {
         match self {
             Col::Pid => "PID",
-            Col::Name => "PROCESS NAME",
-            Col::Status => "STATUS",
+            Col::Name => t("PROCESS NAME"),
+            Col::Status => t("STATUS"),
             Col::Cpu => "CPU",
-            Col::Memory => "MEMORY",
-            Col::Io => "I/O RATE",
-            Col::User => "USER",
+            Col::Memory => t("MEMORY"),
+            Col::Io => t("I/O RATE"),
+            Col::User => t("USER"),
         }
     }
 
@@ -623,8 +623,8 @@ pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                         font: 12.0,
                         ..Look::default()
                     };
-                    if comic_button_ex(ui, "Refresh", Tone::Secondary, true, false, look)
-                        .on_hover_text("Refresh now (F5)")
+                    if comic_button_ex(ui, t("Refresh"), Tone::Secondary, true, false, look)
+                        .on_hover_text(t("Refresh now (F5)"))
                         .clicked()
                     {
                         let _ = app.worker.commands.send(Command::Refresh);
@@ -636,12 +636,12 @@ pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
 
 /// Minimise, maximise and close on a slanted black plate at the top right.
 fn window_controls(ui: &mut egui::Ui, full: Rect) {
-    let (r, t) = (full.right(), full.top());
+    let (r, top) = (full.right(), full.top());
     let plate = vec![
-        pos2(r - 190.0, t),
-        pos2(r, t),
-        pos2(r, t + 42.0),
-        pos2(r - 208.0, t + 42.0),
+        pos2(r - 190.0, top),
+        pos2(r, top),
+        pos2(r, top + 42.0),
+        pos2(r - 208.0, top + 42.0),
     ];
     ui.painter()
         .add(Shape::convex_polygon(plate, BLACK, Stroke::NONE));
@@ -655,17 +655,17 @@ fn window_controls(ui: &mut egui::Ui, full: Rect) {
     .into_iter()
     .enumerate()
     {
-        let rect = Rect::from_min_size(pos2(x, t + 6.0), vec2(44.0, 30.0));
+        let rect = Rect::from_min_size(pos2(x, top + 6.0), vec2(44.0, 30.0));
         let response = ui.interact(
             rect,
             egui::Id::new(("phantom-window", index)),
             Sense::click(),
         );
         let name = match button {
-            caption::Button::Minimize => "Minimize",
-            caption::Button::Maximize if large => "Restore",
-            caption::Button::Maximize => "Maximize",
-            caption::Button::Close => "Close",
+            caption::Button::Minimize => t("Minimize"),
+            caption::Button::Maximize if large => t("Restore"),
+            caption::Button::Maximize => t("Maximize"),
+            caption::Button::Close => t("Close"),
         };
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
         let painter = ui.painter();
@@ -888,7 +888,7 @@ fn search_field(app: &mut TaskottoApp, ui: &mut egui::Ui, width: f32) {
             .frame(false)
             .text_color(BLACK)
             .vertical_align(Align::Center)
-            .hint_text("Search name, command, PID, user…"),
+            .hint_text(t("Search name, command, PID, user…")),
     );
 }
 
@@ -902,9 +902,9 @@ fn toolbar(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             font: 12.0,
             ..Look::default()
         };
-        let sort = format!("Sort: {}", app.settings.sort_by.label());
+        let sort = tf("Sort: {}", &[&(app.settings.sort_by.label())]);
         if comic_button_ex(ui, &sort, Tone::Secondary, true, true, look)
-            .on_hover_text("Cycle the sort column")
+            .on_hover_text(t("Cycle the sort column"))
             .clicked()
         {
             let all = SortBy::ALL;
@@ -916,12 +916,12 @@ fn toolbar(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             app.save_preferences(ui.ctx());
         }
         let order = if app.settings.descending {
-            "Desc"
+            t("Desc")
         } else {
-            "Asc"
+            t("Asc")
         };
         if comic_button_ex(ui, order, Tone::Secondary, true, true, look)
-            .on_hover_text("Reverse sort")
+            .on_hover_text(t("Reverse sort"))
             .clicked()
         {
             app.settings.descending = !app.settings.descending;
@@ -930,7 +930,7 @@ fn toolbar(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         let frozen = app.frozen_sort_order.is_some();
         if comic_button_ex(
             ui,
-            "Freeze",
+            t("Freeze"),
             if frozen {
                 Tone::Primary
             } else {
@@ -940,7 +940,7 @@ fn toolbar(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             true,
             look,
         )
-        .on_hover_text("Keep the current visible order; Ctrl+Shift+Space")
+        .on_hover_text(t("Keep the current visible order; Ctrl+Shift+Space"))
         .clicked()
         {
             app.set_sort_frozen(!frozen);
@@ -948,7 +948,7 @@ fn toolbar(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         let tree = app.settings.tree_view;
         if comic_button_ex(
             ui,
-            "Tree",
+            t("Tree"),
             if tree { Tone::Primary } else { Tone::Secondary },
             true,
             true,
@@ -968,7 +968,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let rows = app.processes();
     if app.snapshot.is_none() {
         ui.spinner();
-        ui.label("Loading process information…");
+        ui.label(t("Loading process information…"));
         return;
     }
     let panel = ui.available_rect_before_wrap();
@@ -1067,7 +1067,7 @@ fn table_body(app: &mut TaskottoApp, ui: &mut egui::Ui, rows: &[ProcessRow], min
                 );
             }
             hot = r.hovered();
-            r.on_hover_text("Sort by this column");
+            r.on_hover_text(t("Sort by this column"));
         }
         let (anchor, x_text) = if col.right_aligned() {
             (Align2::RIGHT_CENTER, cell.right() - 6.0)
@@ -1115,15 +1115,17 @@ fn table_body(app: &mut TaskottoApp, ui: &mut egui::Ui, rows: &[ProcessRow], min
         ui.add_space(24.0);
         ui.vertical_centered(|ui| {
             ui.label(
-                RichText::new("NO MATCHING PROCESSES")
+                RichText::new(t("NO MATCHING PROCESSES"))
                     .font(bold(&ctx, 16.0))
                     .color(WHITE),
             );
             ui.label(
-                RichText::new("Try another search or change the filters in Preferences.")
-                    .color(MUTED_ON_BLACK),
+                RichText::new(t(
+                    "Try another search or change the filters in Preferences.",
+                ))
+                .color(MUTED_ON_BLACK),
             );
-            if mini.is_none() && ui.button("Clear search").clicked() {
+            if mini.is_none() && ui.button(t("Clear search")).clicked() {
                 app.query.clear();
             }
         });
@@ -1268,33 +1270,40 @@ pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                 ui.spacing_mut().item_spacing.x = gap;
                 if comic_button_ex(
                     ui,
-                    "Terminate process // Kill",
+                    t("Terminate process // Kill"),
                     Tone::Primary,
                     signal,
                     true,
                     look(w1, true),
                 )
-                .on_hover_text("Force kill the selected process (SIGKILL)")
+                .on_hover_text(t("Force kill the selected process (SIGKILL)"))
                 .clicked()
                 {
                     app.queue_action(SignalAction::ForceKill);
                 }
-                if comic_button_ex(ui, "End task", Tone::Primary, signal, true, look(w2, false))
-                    .on_hover_text("Ask the selected process to exit (SIGTERM)")
-                    .clicked()
+                if comic_button_ex(
+                    ui,
+                    t("End task"),
+                    Tone::Primary,
+                    signal,
+                    true,
+                    look(w2, false),
+                )
+                .on_hover_text(t("Ask the selected process to exit (SIGTERM)"))
+                .clicked()
                 {
                     app.queue_action(SignalAction::Terminate);
                 }
                 let (label, hint, target) = if on_dashboard {
                     (
-                        "Process list // More",
-                        "Open the full process list",
+                        t("Process list // More"),
+                        t("Open the full process list"),
                         Page::Processes,
                     )
                 } else {
                     (
-                        "Resource monitor // More",
-                        "Open the performance view",
+                        t("Resource monitor // More"),
+                        t("Open the performance view"),
                         Page::Performance,
                     )
                 };
@@ -1420,7 +1429,7 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             });
             ui.add_space(10.0);
             ui.label(
-                RichText::new("The first sample has no rate baseline. Network totals can include virtual interfaces; disk activity is block-layer traffic. Storage is the root filesystem.")
+                RichText::new(t("The first sample has no rate baseline. Network totals can include virtual interfaces; disk activity is block-layer traffic. Storage is the root filesystem."))
                     .small()
                     .color(MUTED_ON_WHITE),
             );
@@ -1437,7 +1446,7 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let Some(snapshot) = app.snapshot.clone() else {
         ui.spinner();
-        ui.label("Reading network activity…");
+        ui.label(t("Reading network activity…"));
         return;
     };
     let ctx = ui.ctx().clone();
@@ -1450,16 +1459,16 @@ pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         &ctx,
         &[
             (
-                "DOWNLOAD",
+                t("DOWNLOAD"),
                 format::rate(rx),
                 (rx as f32 / peak).clamp(0.0, 1.0),
             ),
             (
-                "UPLOAD",
+                t("UPLOAD"),
                 format::rate(tx),
                 (tx as f32 / peak).clamp(0.0, 1.0),
             ),
-            ("PEAK RATE", format::rate(peak as u64), 1.0),
+            (t("PEAK RATE"), format::rate(peak as u64), 1.0),
         ],
     );
     let width = ui.available_width() - 6.0;
@@ -1473,7 +1482,7 @@ pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     ui.painter().text(
         note_rect.left_center() + vec2(12.0, 0.0),
         Align2::LEFT_CENTER,
-        "All non-loopback interfaces, bytes per second. Virtual interfaces can double-count traffic; link speed and connection state are not inferred from byte counters.",
+        t("All non-loopback interfaces, bytes per second. Virtual interfaces can double-count traffic; link speed and connection state are not inferred from byte counters."),
         FontId::proportional(11.0),
         MUTED_ON_BLACK,
     );
@@ -1654,7 +1663,7 @@ pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     paint_page_banner(ui, &ctx, "USERS // OWNERS", "LIVE PROCESS OWNERS BY UID");
     let Some(snapshot) = app.snapshot.clone() else {
         ui.spinner();
-        ui.label("Reading process owners…");
+        ui.label(t("Reading process owners…"));
         return;
     };
     let mut groups: std::collections::BTreeMap<u32, Vec<ProcessRow>> =
@@ -1672,24 +1681,24 @@ pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         &ctx,
         &[
             (
-                "OWNERS",
+                t("OWNERS"),
                 format!("{}", groups.len()),
                 (groups.len() as f32 / 12.0).clamp(0.0, 1.0),
             ),
             (
-                "CPU LOAD",
+                t("CPU LOAD"),
                 format!("{:.0}%", snapshot.cpu_percent),
                 snapshot.cpu_percent / 100.0,
             ),
             (
-                "TOTAL RSS",
+                t("TOTAL RSS"),
                 format::bytes(total_rss),
                 (total_rss as f32 / total_mem_base).clamp(0.0, 1.0),
             ),
         ],
     );
     if groups.is_empty() {
-        ui.label(RichText::new("No matching process owners.").color(MUTED_ON_WHITE));
+        ui.label(RichText::new(t("No matching process owners.")).color(MUTED_ON_WHITE));
         return;
     }
     egui::ScrollArea::vertical()
@@ -1755,10 +1764,9 @@ pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                     pos2(hdr_rect.left() + 18.0, hdr_rect.center().y),
                     (card_w * 0.48).max(120.0),
                 );
-                let meta = format!(
-                    "{} PROCS   ·   CPU {cpu:.1}%   ·   RSS {}",
-                    rows.len(),
-                    format::bytes(mem)
+                let meta = tf(
+                    "{} PROCS   ·   CPU {}%   ·   RSS {}",
+                    &[&(rows.len()), &format!("{:.1}", cpu), &(format::bytes(mem))],
                 );
                 paint_text(
                     p,
@@ -1792,7 +1800,7 @@ pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                                 Sense::hover(),
                             );
                             for (label, x, anchor) in [
-                                ("PROCESS", head.left() + 8.0, Align2::LEFT_CENTER),
+                                (t("PROCESS"), head.left() + 8.0, Align2::LEFT_CENTER),
                                 ("PID", head.right() - 246.0, Align2::RIGHT_CENTER),
                                 ("CPU", head.right() - 174.0, Align2::RIGHT_CENTER),
                                 ("RSS", head.right() - 88.0, Align2::RIGHT_CENTER),
@@ -1888,7 +1896,7 @@ pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                                 );
                                 paint_text(
                                     ui.painter(),
-                                    "INSPECT",
+                                    t("INSPECT"),
                                     bold(&ctx, 10.0),
                                     WHITE,
                                     Align2::CENTER_CENTER,
@@ -1915,18 +1923,18 @@ pub(super) fn details(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         ui,
         &ctx,
         "DETAILS // INSPECTOR",
-        "SELECTED PROCESS TELEMETRY",
+        t("SELECTED PROCESS TELEMETRY"),
     );
     let Some(process) = app.selected_process().cloned() else {
         let card_w = (ui.available_width() - 8.0).max(260.0);
         let (rect, _) = ui.allocate_exact_size(vec2(card_w, 128.0), Sense::hover());
         paint_panel(ui, rect);
         ui.scope_builder(UiBuilder::new().max_rect(rect.shrink2(vec2(20.0, 18.0))), |ui| {
-            ui.label(RichText::new("NO PROCESS SELECTED").font(bold(&ctx, 20.0)).color(WHITE));
+            ui.label(RichText::new(t("NO PROCESS SELECTED")).font(bold(&ctx, 20.0)).color(WHITE));
             ui.add_space(6.0);
-            ui.label(RichText::new("Select a process from Processes, Users, or Apps to inspect live telemetry.").color(MUTED_ON_BLACK));
+            ui.label(RichText::new(t("Select a process from Processes, Users, or Apps to inspect live telemetry.")).color(MUTED_ON_BLACK));
             ui.add_space(12.0);
-            if comic_button_ex(ui, "GO TO PROCESSES", Tone::Primary, true, false, Look::default()).clicked() {
+            if comic_button_ex(ui, t("GO TO PROCESSES"), Tone::Primary, true, false, Look::default()).clicked() {
                 app.page = Page::Processes;
             }
         });
@@ -2003,9 +2011,9 @@ pub(super) fn details(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                         ui.vertical(|ui| {
                             ui.set_width((hw - 20.0) * 0.5);
                             ui.label(
-                                RichText::new(format!(
+                                RichText::new(tf(
                                     "RSS  {}",
-                                    format::bytes(process.resident_bytes)
+                                    &[&(format::bytes(process.resident_bytes))],
                                 ))
                                 .font(bold(&ctx, 12.0))
                                 .color(WHITE),
@@ -2050,43 +2058,43 @@ pub(super) fn details(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 draw_kv_card(
                     ui,
-                    "IDENTITY & SCHEDULING",
+                    t("IDENTITY & SCHEDULING"),
                     &[
-                        ("User", user_name),
-                        ("Parent PID", process.parent_pid.to_string()),
-                        ("Nice", process.nice.to_string()),
+                        (t("User"), user_name),
+                        (t("Parent PID"), process.parent_pid.to_string()),
+                        (t("Nice"), process.nice.to_string()),
                         (
-                            "CPUs allowed",
+                            t("CPUs allowed"),
                             process
                                 .cpus_allowed_list
                                 .clone()
-                                .unwrap_or_else(|| "Unavailable".into()),
+                                .unwrap_or_else(|| t("Unavailable").into()),
                         ),
                         (
-                            "Started",
+                            t("Started"),
                             format::local_timestamp(process.start_unix_seconds),
                         ),
-                        ("Runtime", format::process_age(process.elapsed_seconds)),
+                        (t("Runtime"), format::process_age(process.elapsed_seconds)),
                     ],
                 );
                 ui.add_space(14.0);
                 draw_kv_card(
                     ui,
-                    "MEMORY & DISK I/O",
+                    t("MEMORY & DISK I/O"),
                     &[
-                        ("Resident (RSS)", format::bytes(process.resident_bytes)),
-                        ("Virtual", format::bytes(process.virtual_bytes)),
-                        ("Threads", process.threads.to_string()),
+                        (t("Resident (RSS)"), format::bytes(process.resident_bytes)),
+                        (t("Virtual"), format::bytes(process.virtual_bytes)),
+                        (t("Threads"), process.threads.to_string()),
                         (
-                            "Read total",
+                            t("Read total"),
                             format_process_io(process.io_accessible, process.read_bytes, false),
                         ),
                         (
-                            "Read / sec",
+                            t("Read / sec"),
                             format_process_io(process.io_accessible, process.read_per_second, true),
                         ),
                         (
-                            "Write / sec",
+                            t("Write / sec"),
                             format_process_io(
                                 process.io_accessible,
                                 process.written_per_second,
@@ -2106,7 +2114,7 @@ pub(super) fn details(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 |ui| {
                     *ui.visuals_mut() = phantom_dark_visuals();
                     ui.label(
-                        RichText::new("★ PROCESS ACTIONS")
+                        RichText::new(t("★ PROCESS ACTIONS"))
                             .font(bold(&ctx, 14.0))
                             .color(WHITE),
                     );
@@ -2155,7 +2163,7 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     );
     let Some(snapshot) = app.snapshot.clone() else {
         ui.spinner();
-        ui.label("Reading processes…");
+        ui.label(t("Reading processes…"));
         return;
     };
     let rows: Vec<ProcessRow> = app
@@ -2173,17 +2181,17 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         &ctx,
         &[
             (
-                "USER TASKS",
+                t("USER TASKS"),
                 format!("{}", rows.len()),
                 (rows.len() as f32 / 150.0).clamp(0.0, 1.0),
             ),
             (
-                "ACTIVE CPU",
+                t("ACTIVE CPU"),
                 format!("{user_cpu:.1}%"),
                 (user_cpu / 100.0).clamp(0.0, 1.0),
             ),
             (
-                "USER RSS",
+                t("USER RSS"),
                 format::bytes(user_rss),
                 (user_rss as f32 / mem_base).clamp(0.0, 1.0),
             ),
@@ -2206,7 +2214,7 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             );
             paint_text(
                 ui.painter(),
-                "TASK",
+                t("TASK"),
                 bold(&ctx, 13.0),
                 WHITE,
                 Align2::LEFT_CENTER,
@@ -2215,7 +2223,7 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             );
             paint_text(
                 ui.painter(),
-                "STATUS",
+                t("STATUS"),
                 bold(&ctx, 13.0),
                 WHITE,
                 Align2::LEFT_CENTER,
@@ -2233,7 +2241,7 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             );
             paint_text(
                 ui.painter(),
-                "MEMORY",
+                t("MEMORY"),
                 bold(&ctx, 13.0),
                 WHITE,
                 Align2::RIGHT_CENTER,
@@ -2330,7 +2338,7 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         if comic_button_ex(
             ui,
-            "INSPECT",
+            t("INSPECT"),
             Tone::Secondary,
             app.selected_process().is_some(),
             true,
@@ -2343,7 +2351,7 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         ui.add_space(8.0);
         if comic_button_ex(
             ui,
-            "END TASK",
+            t("END TASK"),
             Tone::Primary,
             can_act,
             true,
@@ -2501,10 +2509,10 @@ pub(super) fn framed_page(
             let cpu_pct = snapshot.cpu_percent;
             let proc_cnt = snapshot.processes.len();
             let kpis = [
-                ("CPU LOAD", format!("{cpu_pct:.0}%"), cpu_pct / 100.0),
-                ("MEMORY", format!("{mem_pct:.0}%"), mem_frac),
+                (t("CPU LOAD"), format!("{cpu_pct:.0}%"), cpu_pct / 100.0),
+                (t("MEMORY"), format!("{mem_pct:.0}%"), mem_frac),
                 (
-                    "PROCESSES",
+                    t("PROCESSES"),
                     format!("{proc_cnt}"),
                     (proc_cnt as f32 / 300.0).clamp(0.0, 1.0),
                 ),
@@ -2765,7 +2773,7 @@ fn card_body(app: &TaskottoApp, snapshot: &Arc<Snapshot>, ui: &mut egui::Ui, car
                     run(format!("[{word}]"), color),
                 ],
                 &[run(
-                    format!("{} LOGICAL CPUS", snapshot.logical_cpus),
+                    tf("{} LOGICAL CPUS", &[&(snapshot.logical_cpus)]),
                     MUTED_ON_BLACK,
                 )],
                 15.0,
@@ -2782,14 +2790,17 @@ fn card_body(app: &TaskottoApp, snapshot: &Arc<Snapshot>, ui: &mut egui::Ui, car
             core_strip(ui, &snapshot.cores_percent);
             note_text(
                 ui,
-                "Multi-core status · red total · white busiest core".to_owned(),
+                t("Multi-core status · red total · white busiest core").to_owned(),
             );
         }
         Card::Memory => {
             runs_row(
                 ui,
                 &[run(
-                    format!("MEMORY: {:.0}%", snapshot.memory.used_fraction() * 100.0),
+                    tf(
+                        "MEMORY: {}%",
+                        &[&format!("{:.0}", snapshot.memory.used_fraction() * 100.0)],
+                    ),
                     WHITE,
                 )],
                 &[run(
@@ -2810,12 +2821,14 @@ fn card_body(app: &TaskottoApp, snapshot: &Arc<Snapshot>, ui: &mut egui::Ui, car
             note_text(
                 ui,
                 if snapshot.memory.swap_total == 0 {
-                    "Swap: none".to_owned()
+                    t("Swap: none").to_owned()
                 } else {
-                    format!(
+                    tf(
                         "Swap {} / {}",
-                        format::bytes(swap_used),
-                        format::bytes(snapshot.memory.swap_total)
+                        &[
+                            &(format::bytes(swap_used)),
+                            &(format::bytes(snapshot.memory.swap_total)),
+                        ],
                     )
                 },
             );
@@ -2825,7 +2838,10 @@ fn card_body(app: &TaskottoApp, snapshot: &Arc<Snapshot>, ui: &mut egui::Ui, car
                 let fraction = used as f32 / total.max(1) as f32;
                 runs_row(
                     ui,
-                    &[run(format!("STORAGE: {:.0}%", fraction * 100.0), WHITE)],
+                    &[run(
+                        tf("STORAGE: {}%", &[&format!("{:.0}", fraction * 100.0)]),
+                        WHITE,
+                    )],
                     &[run(
                         format!("[{} / {}]", format::bytes(used), format::bytes(total)),
                         MUTED_ON_BLACK,
@@ -2835,27 +2851,29 @@ fn card_body(app: &TaskottoApp, snapshot: &Arc<Snapshot>, ui: &mut egui::Ui, car
                 storage_bar(ui, fraction, 20.0);
                 note_text(
                     ui,
-                    format!(
+                    tf(
                         "/ · I/O read {} · write {}",
-                        format::rate(snapshot.rates.disk_read_per_second),
-                        format::rate(snapshot.rates.disk_write_per_second)
+                        &[
+                            &(format::rate(snapshot.rates.disk_read_per_second)),
+                            &(format::rate(snapshot.rates.disk_write_per_second)),
+                        ],
                     ),
                 );
             }
             None => {
-                runs_row(ui, &[run("STORAGE: UNAVAILABLE", WHITE)], &[], 15.0);
-                note_text(ui, "The root filesystem could not be read.".to_owned());
+                runs_row(ui, &[run(t("STORAGE: UNAVAILABLE"), WHITE)], &[], 15.0);
+                note_text(ui, t("The root filesystem could not be read.").to_owned());
             }
         },
         Card::Network => {
             let max = graph_max(&app.history.received, &app.history.sent);
             runs_row(
                 ui,
-                &[run("ALL INTERFACES:", WHITE)],
+                &[run(t("ALL INTERFACES:"), WHITE)],
                 &[
-                    run("IN ", MUTED_ON_BLACK),
+                    run(t("IN "), MUTED_ON_BLACK),
                     run(format::rate(snapshot.rates.received_per_second), WHITE),
-                    run("  |  OUT ", MUTED_ON_BLACK),
+                    run(t("  |  OUT "), MUTED_ON_BLACK),
                     run(format::rate(snapshot.rates.sent_per_second), WHITE),
                 ],
                 14.0,
@@ -2872,9 +2890,9 @@ fn card_body(app: &TaskottoApp, snapshot: &Arc<Snapshot>, ui: &mut egui::Ui, car
             );
             note_text(
                 ui,
-                format!(
+                tf(
                     "Red in · white out · scale {} · no loopback",
-                    format::rate(max as u64)
+                    &[&(format::rate(max as u64))],
                 ),
             );
         }

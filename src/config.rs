@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use serde::{Deserialize, Serialize};
 use std::{
     env, fs, io,
@@ -130,9 +131,9 @@ impl SortBy {
     pub fn label(self) -> &'static str {
         match self {
             Self::Cpu => "CPU",
-            Self::Memory => "Memory",
-            Self::Io => "I/O rate",
-            Self::Name => "Name",
+            Self::Memory => t("Memory"),
+            Self::Io => t("I/O rate"),
+            Self::Name => t("Name"),
             Self::Pid => "PID",
         }
     }

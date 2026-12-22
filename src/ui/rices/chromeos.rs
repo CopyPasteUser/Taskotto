@@ -92,12 +92,12 @@ enum Column {
 impl Column {
     fn title(self) -> &'static str {
         match self {
-            Self::Task => "Task",
-            Self::Memory => "Memory footprint",
+            Self::Task => t("Task"),
+            Self::Memory => t("Memory footprint"),
             Self::Cpu => "CPU",
-            Self::Disk => "Disk I/O",
-            Self::Pid => "Process ID",
-            Self::User => "User",
+            Self::Disk => t("Disk I/O"),
+            Self::Pid => t("Process ID"),
+            Self::User => t("User"),
         }
     }
 
@@ -164,32 +164,36 @@ pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                     && ui
                         .add(
                             egui::Button::new(
-                                RichText::new("‹  Tasks").color(
+                                RichText::new(t("‹  Tasks")).color(
                                     colors.components.on_control(colors.surface, colors.ink),
                                 ),
                             )
                             .fill(colors.components.control(colors.surface)),
                         )
-                        .on_hover_text("Return to the task list")
+                        .on_hover_text(t("Return to the task list"))
                         .clicked()
                 {
                     app.page = Page::Processes;
                 }
                 ui.label(
                     RichText::new(if current == Page::Processes {
-                        "Task manager"
+                        t("Task manager")
                     } else {
-                        "Taskotto tools"
+                        t("Taskotto tools")
                     })
                     .color(colors.ink)
                     .size(17.0)
                     .strong(),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.menu_button("More", |ui| tools_menu(app, ui))
+                    ui.menu_button(t("More"), |ui| tools_menu(app, ui))
                         .response
-                        .on_hover_text("More tools and options");
-                    if ui.button("↻").on_hover_text("Refresh now (F5)").clicked() {
+                        .on_hover_text(t("More tools and options"));
+                    if ui
+                        .button("↻")
+                        .on_hover_text(t("Refresh now (F5)"))
+                        .clicked()
+                    {
                         let _ = app.worker.commands.send(Command::Refresh);
                     }
                     if app.page == Page::Processes {
@@ -197,7 +201,7 @@ pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                         let search = ui.add_sized(
                             [search_width, 31.0],
                             egui::TextEdit::singleline(&mut app.query)
-                                .hint_text("Search tasks")
+                                .hint_text(t("Search tasks"))
                                 .desired_width(search_width),
                         );
                         if app.focus_search {
@@ -213,15 +217,15 @@ pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
 fn tools_menu(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     ui.set_min_width(210.0);
     for (page, name) in [
-        (Page::Processes, "Tasks"),
-        (Page::Performance, "Performance"),
-        (Page::Networking, "Network activity"),
-        (Page::Users, "Users"),
-        (Page::Details, "Process details"),
-        (Page::Applications, "Applications"),
-        (Page::AppHistory, "App history"),
-        (Page::Startup, "Startup"),
-        (Page::Services, "Services"),
+        (Page::Processes, t("Tasks")),
+        (Page::Performance, t("Performance")),
+        (Page::Networking, t("Network activity")),
+        (Page::Users, t("Users")),
+        (Page::Details, t("Process details")),
+        (Page::Applications, t("Applications")),
+        (Page::AppHistory, t("App history")),
+        (Page::Startup, t("Startup")),
+        (Page::Services, t("Services")),
     ] {
         if ui.selectable_label(app.page == page, name).clicked() {
             app.page = page;
@@ -230,47 +234,47 @@ fn tools_menu(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     }
     ui.separator();
     let mut all = !app.settings.only_my_processes;
-    if ui.checkbox(&mut all, "All users' processes").changed() {
+    if ui.checkbox(&mut all, t("All users' processes")).changed() {
         app.settings.only_my_processes = !all;
         app.save_preferences(ui.ctx());
     }
     if ui
-        .checkbox(&mut app.settings.show_kernel_threads, "Kernel threads")
+        .checkbox(&mut app.settings.show_kernel_threads, t("Kernel threads"))
         .changed()
     {
         app.save_preferences(ui.ctx());
     }
     if ui
-        .checkbox(&mut app.settings.show_io_column, "Disk I/O column")
+        .checkbox(&mut app.settings.show_io_column, t("Disk I/O column"))
         .changed()
     {
         app.save_preferences(ui.ctx());
     }
     if ui
-        .checkbox(&mut app.settings.show_user_column, "User column")
+        .checkbox(&mut app.settings.show_user_column, t("User column"))
         .changed()
     {
         app.save_preferences(ui.ctx());
     }
     if ui
-        .checkbox(&mut app.settings.tree_view, "Process tree")
+        .checkbox(&mut app.settings.tree_view, t("Process tree"))
         .changed()
     {
         app.save_preferences(ui.ctx());
     }
-    ui.menu_button("Update interval", |ui| {
+    ui.menu_button(t("Update interval"), |ui| {
         if app.settings.low_overhead {
             ui.label(
-                RichText::new("Low-overhead active: minimum 3 s actual interval")
+                RichText::new(t("Low-overhead active: minimum 3 s actual interval"))
                     .small()
                     .weak(),
             );
         }
         for (ms, label) in [
-            (500, "Fast · 0.5 s"),
-            (1_500, "Normal · 1.5 s"),
-            (5_000, "Slow · 5 s"),
-            (10_000, "Very slow · 10 s"),
+            (500, t("Fast · 0.5 s")),
+            (1_500, t("Normal · 1.5 s")),
+            (5_000, t("Slow · 5 s")),
+            (10_000, t("Very slow · 10 s")),
         ] {
             if ui
                 .selectable_label(app.settings.refresh_ms == ms, label)
@@ -283,12 +287,12 @@ fn tools_menu(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         }
     });
     ui.separator();
-    if ui.button("New task…").clicked() {
+    if ui.button(t("New task…")).clicked() {
         app.new_task.open = true;
         app.new_task.error = None;
         ui.close();
     }
-    if ui.button("Settings…").clicked() {
+    if ui.button(t("Settings…")).clicked() {
         app.page = Page::Preferences;
         ui.close();
     }
@@ -307,11 +311,11 @@ pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
         .show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (page, label) in [
-                    (Page::Processes, "Tasks"),
-                    (Page::Performance, "Performance"),
-                    (Page::Networking, "Network"),
-                    (Page::Users, "Users"),
-                    (Page::Preferences, "Settings"),
+                    (Page::Processes, t("Tasks")),
+                    (Page::Performance, t("Performance")),
+                    (Page::Networking, t("Network")),
+                    (Page::Users, t("Users")),
+                    (Page::Preferences, t("Settings")),
                 ] {
                     if ui
                         .add(egui::Button::new(label).selected(app.page == page))
@@ -336,12 +340,12 @@ pub(super) fn vertical_navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
         )
         .show(ctx, |ui| {
             for (page, label) in [
-                (Page::Processes, "Tasks"),
-                (Page::Performance, "Performance"),
-                (Page::Networking, "Network"),
-                (Page::Users, "Users"),
-                (Page::Details, "Details"),
-                (Page::Preferences, "Settings"),
+                (Page::Processes, t("Tasks")),
+                (Page::Performance, t("Performance")),
+                (Page::Networking, t("Network")),
+                (Page::Users, t("Users")),
+                (Page::Details, t("Details")),
+                (Page::Preferences, t("Settings")),
             ] {
                 if ui
                     .add_sized(
@@ -377,7 +381,7 @@ pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
             );
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new(format!("{count} Linux processes"))
+                    RichText::new(tf("{} Linux processes", &[&(count)]))
                         .color(colors.muted)
                         .size(12.0),
                 );
@@ -386,7 +390,7 @@ pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                         && ui
                             .add_enabled(
                                 available,
-                                egui::Button::new(RichText::new("End process").color(
+                                egui::Button::new(RichText::new(t("End process")).color(
                                     if available {
                                         crate::theme::readable_text(colors.accent)
                                     } else {
@@ -400,7 +404,9 @@ pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                                 })
                                 .corner_radius(17),
                             )
-                            .on_hover_text("End the selected Linux process (asks for confirmation)")
+                            .on_hover_text(t(
+                                "End the selected Linux process (asks for confirmation)",
+                            ))
                             .clicked()
                     {
                         app.queue_action(SignalAction::Terminate);
@@ -415,7 +421,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     ui.add_space(3.0);
     ui.horizontal(|ui| {
         ui.add_space(15.0);
-        for (mine, title) in [(false, "All tasks"), (true, "My tasks")] {
+        for (mine, title) in [(false, t("All tasks")), (true, t("My tasks"))] {
             let active = app.settings.only_my_processes == mine;
             let response = ui.add(
                 egui::Button::new(RichText::new(title).color(if active {
@@ -446,7 +452,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
             ui.add_space(60.0);
             ui.spinner();
-            ui.label("Reading Linux processes…");
+            ui.label(t("Reading Linux processes…"));
         });
         return;
     }
@@ -471,15 +477,15 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 ui.add_space(48.0);
                 ui.vertical_centered(|ui| {
                     ui.label(
-                        RichText::new("No matching tasks")
+                        RichText::new(t("No matching tasks"))
                             .color(colors.table_ink)
                             .strong(),
                     );
                     ui.label(
-                        RichText::new("Try a different search or filter.")
+                        RichText::new(t("Try a different search or filter."))
                             .color(colors.table_muted),
                     );
-                    if !app.query.is_empty() && ui.button("Clear search").clicked() {
+                    if !app.query.is_empty() && ui.button(t("Clear search")).clicked() {
                         app.query.clear();
                     }
                 });
@@ -511,12 +517,12 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     page_heading(
         ui,
         &colors,
-        "System performance",
-        "Live Linux CPU, memory and disk activity",
+        t("System performance"),
+        t("Live Linux CPU, memory and disk activity"),
     );
     let Some(snapshot) = &app.snapshot else {
         ui.spinner();
-        ui.label("Sampling system activity…");
+        ui.label(t("Sampling system activity…"));
         return;
     };
     egui::ScrollArea::vertical().show(ui, |ui| {
@@ -528,20 +534,22 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 &format!("{:.1}%", snapshot.cpu_percent),
                 |ui| {
                     chart(ui, &app.history.cpu, 100.0, colors.accent);
-                    ui.label(format!("{} logical CPUs", snapshot.logical_cpus));
+                    ui.label(tf("{} logical CPUs", &[&(snapshot.logical_cpus)]));
                 },
             );
             metric_panel(
                 &mut columns[1],
                 &colors,
-                "Memory",
+                t("Memory"),
                 &format!("{:.1}%", snapshot.memory.used_fraction() * 100.0),
                 |ui| {
                     chart(ui, &app.history.memory, 100.0, colors.accent);
-                    ui.label(format!(
+                    ui.label(tf(
                         "{} of {} used",
-                        format::bytes(snapshot.memory.used()),
-                        format::bytes(snapshot.memory.total)
+                        &[
+                            &(format::bytes(snapshot.memory.used())),
+                            &(format::bytes(snapshot.memory.total)),
+                        ],
                     ));
                 },
             );
@@ -551,7 +559,7 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             metric_panel(
                 &mut columns[0],
                 &colors,
-                "Disk read",
+                t("Disk read"),
                 &format::rate(snapshot.rates.disk_read_per_second),
                 |ui| {
                     chart_lines(
@@ -562,29 +570,31 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                         ],
                         graph_max(&app.history.disk_read, &app.history.disk_write),
                     );
-                    ui.label("Blue: read · Green: write · bytes/s");
+                    ui.label(t("Blue: read · Green: write · bytes/s"));
                 },
             );
             metric_panel(
                 &mut columns[1],
                 &colors,
-                "Uptime",
+                t("Uptime"),
                 &format::duration(snapshot.uptime_seconds),
                 |ui| {
-                    ui.label(format!(
+                    ui.label(tf(
                         "Swap: {} / {}",
-                        format::bytes(
-                            snapshot
-                                .memory
-                                .swap_total
-                                .saturating_sub(snapshot.memory.swap_free)
-                        ),
-                        format::bytes(snapshot.memory.swap_total)
+                        &[
+                            &(format::bytes(
+                                snapshot
+                                    .memory
+                                    .swap_total
+                                    .saturating_sub(snapshot.memory.swap_free),
+                            )),
+                            &(format::bytes(snapshot.memory.swap_total)),
+                        ],
                     ));
                     ui.add_space(8.0);
-                    ui.label(
+                    ui.label(t(
                         "Values come from Linux procfs; no simulated ChromeOS hardware counters.",
-                    );
+                    ));
                 },
             );
         });
@@ -596,24 +606,24 @@ pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     page_heading(
         ui,
         &colors,
-        "Network activity",
-        "Combined system traffic excluding loopback · not individual task traffic",
+        t("Network activity"),
+        t("Combined system traffic excluding loopback · not individual task traffic"),
     );
     let Some(snapshot) = &app.snapshot else {
         ui.spinner();
-        ui.label("Sampling network activity…");
+        ui.label(t("Sampling network activity…"));
         return;
     };
-    metric_panel(ui, &colors, "Live traffic", "Receive / Send", |ui| {
+    metric_panel(ui, &colors, t("Live traffic"), t("Receive / Send"), |ui| {
         ui.horizontal_wrapped(|ui| {
-            ui.label(format!(
+            ui.label(tf(
                 "Received  {}",
-                format::rate(snapshot.rates.received_per_second)
+                &[&(format::rate(snapshot.rates.received_per_second))],
             ));
             ui.separator();
-            ui.label(format!(
+            ui.label(tf(
                 "Sent  {}",
-                format::rate(snapshot.rates.sent_per_second)
+                &[&(format::rate(snapshot.rates.sent_per_second))],
             ));
         });
         chart_lines(
@@ -624,9 +634,9 @@ pub(super) fn networking(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             ],
             graph_max(&app.history.received, &app.history.sent),
         );
-        ui.label(
+        ui.label(t(
             "Blue: received · Green: sent · bytes/s · Virtual interfaces can double-count traffic.",
-        );
+        ));
     });
 }
 
@@ -707,7 +717,7 @@ fn header(app: &mut TaskottoApp, ui: &mut egui::Ui, colors: &Palette, columns: &
                 }
                 app.save_preferences(ui.ctx());
             }
-            response.on_hover_text(format!("Sort by {}", column.title()));
+            response.on_hover_text(tf("Sort by {}", &[&(column.title())]));
         }
     }
 }
@@ -791,7 +801,7 @@ fn row_ui(
         app.page = Page::Details;
     }
     response.on_hover_text(&process.command).context_menu(|ui| {
-        if ui.button("Process details").clicked() {
+        if ui.button(t("Process details")).clicked() {
             app.selected = Some((process.pid, process.start_ticks));
             app.page = Page::Details;
             ui.close();
@@ -799,7 +809,7 @@ fn row_ui(
         if ui
             .add_enabled(
                 can_signal_process(process),
-                egui::Button::new("End process…"),
+                egui::Button::new(t("End process…")),
             )
             .clicked()
         {

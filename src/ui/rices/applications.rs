@@ -15,14 +15,16 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let ten = paint.ten();
     let ink = if paint.dark { ten.ink } else { Color32::BLACK };
     ui.label(
-        RichText::new("Applications · current user's Linux processes (not a window list)")
-            .small()
-            .weak(),
+        RichText::new(t(
+            "Applications · current user's Linux processes (not a window list)",
+        ))
+        .small()
+        .weak(),
     );
     ui.add_space(4.0);
     if app.snapshot.is_none() {
         ui.spinner();
-        ui.label("Reading processes…");
+        ui.label(t("Reading processes…"));
         return;
     }
     let rows = owned_rows(app.processes(), app.my_uid);
@@ -53,7 +55,7 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             ui.painter().text(
                 header.left_center() + egui::vec2(9.0, 0.0),
                 egui::Align2::LEFT_CENTER,
-                "Task",
+                t("Task"),
                 egui::FontId::proportional(12.0),
                 paint.on_control(
                     if paint.dark {
@@ -71,7 +73,7 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             ui.painter().text(
                 egui::pos2(header.left() + (header.width() * 0.62), header.center().y),
                 egui::Align2::LEFT_CENTER,
-                "Status",
+                t("Status"),
                 egui::FontId::proportional(12.0),
                 paint.on_control(
                     if paint.dark {
@@ -90,7 +92,7 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             if rows.is_empty() {
                 ui.colored_label(
                     paint.on_table(ink),
-                    "No current-user processes match the filter.",
+                    t("No current-user processes match the filter."),
                 );
             } else {
                 egui::ScrollArea::vertical()
@@ -151,16 +153,18 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         });
     ui.add_space(5.0);
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if ui.button("New Task…").clicked() {
+        if ui.button(t("New Task…")).clicked() {
             app.new_task.open = true;
             app.new_task.error = None;
         }
-        ui.add_enabled(false, egui::Button::new("Switch To"))
-            .on_disabled_hover_text("Window activation needs a compositor-specific integration.");
+        ui.add_enabled(false, egui::Button::new(t("Switch To")))
+            .on_disabled_hover_text(t(
+                "Window activation needs a compositor-specific integration.",
+            ));
         if ui
             .add_enabled(
                 app.selected_process().is_some(),
-                egui::Button::new("Properties…"),
+                egui::Button::new(t("Properties…")),
             )
             .clicked()
         {
@@ -169,7 +173,7 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         if ui
             .add_enabled(
                 app.selected_process().is_some_and(can_signal_process),
-                egui::Button::new("End Task"),
+                egui::Button::new(t("End Task")),
             )
             .clicked()
         {

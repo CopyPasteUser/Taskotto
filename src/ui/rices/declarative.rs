@@ -156,7 +156,7 @@ fn metric_tile(
 
 fn metric_value(snapshot: Option<&Snapshot>, binding: Metric) -> String {
     let Some(snapshot) = snapshot else {
-        return "Reading Linux data…".into();
+        return t("Reading Linux data…").into();
     };
     match binding {
         Metric::CpuPercent => format!("{:.1}%", snapshot.cpu_percent),
@@ -187,7 +187,7 @@ fn gauge(app: &TaskottoApp, ui: &mut egui::Ui, label: &str, binding: Gauge, pain
     } else {
         ui.horizontal(|ui| {
             ui.spinner();
-            ui.label("Waiting for measured CPU/memory data…");
+            ui.label(t("Waiting for measured CPU/memory data…"));
         });
     }
 }
@@ -251,15 +251,15 @@ fn toolbar(
                 for action in actions {
                     match action {
                         ToolbarAction::Refresh => {
-                            if ui.button("Refresh now").clicked()
+                            if ui.button(t("Refresh now")).clicked()
                                 && app.worker.commands.send(Command::Refresh).is_err()
                             {
                                 app.notification =
-                                    Some("Could not request a monitor refresh".into());
+                                    Some(t("Could not request a monitor refresh").into());
                             }
                         }
                         ToolbarAction::FocusSearch => {
-                            if ui.button("Search processes").clicked() {
+                            if ui.button(t("Search processes")).clicked() {
                                 search_open = !search_open;
                                 focus_now = search_open;
                                 if !search_open {
@@ -272,9 +272,9 @@ fn toolbar(
                             if ui
                                 .add_enabled(
                                     app.selected_process().is_some_and(can_signal_process),
-                                    egui::Button::new("End selected process…"),
+                                    egui::Button::new(t("End selected process…")),
                                 )
-                                .on_hover_text("Requires PID-safe confirmation")
+                                .on_hover_text(t("Requires PID-safe confirmation"))
                                 .clicked()
                             {
                                 app.queue_action(SignalAction::Terminate);
@@ -286,7 +286,7 @@ fn toolbar(
             if search_open && actions.contains(&ToolbarAction::FocusSearch) {
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut app.query)
-                        .hint_text("Filter name, command, PID or user…")
+                        .hint_text(t("Filter name, command, PID or user…"))
                         .desired_width(ui.available_width().clamp(160.0, 360.0)),
                 );
                 if focus_now {
@@ -312,13 +312,13 @@ fn fallback_search(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let response = ui.add(
                 egui::TextEdit::singleline(&mut app.query)
-                    .hint_text("Filter Linux processes…")
+                    .hint_text(t("Filter Linux processes…"))
                     .desired_width(ui.available_width().clamp(145.0, 340.0)),
             );
             if focus_now {
                 response.request_focus();
             }
-            if ui.small_button("Close search").clicked() {
+            if ui.small_button(t("Close search")).clicked() {
                 app.query.clear();
                 ui.ctx().data_mut(|data| data.insert_temp(id, false));
             }
@@ -334,17 +334,22 @@ fn plot(app: &TaskottoApp, ui: &mut egui::Ui, binding: Plot, paint: ComponentPai
     let outbound = Color32::from_rgb(229, 147, 64);
     let (primary, secondary, fixed_max, unit): (_, Option<_>, _, _) = match binding {
         Plot::Cpu => ((&app.history.cpu, cpu, "CPU"), None, 100.0, "%"),
-        Plot::Memory => ((&app.history.memory, memory, "Memory"), None, 100.0, "%"),
+        Plot::Memory => ((&app.history.memory, memory, t("Memory")), None, 100.0, "%"),
         Plot::NetworkReceived => (
-            (&app.history.received, inbound, "Receive"),
+            (&app.history.received, inbound, t("Receive")),
             None,
             0.0,
             "B/s",
         ),
-        Plot::NetworkSent => ((&app.history.sent, outbound, "Send"), None, 0.0, "B/s"),
-        Plot::DiskRead => ((&app.history.disk_read, inbound, "Read"), None, 0.0, "B/s"),
+        Plot::NetworkSent => ((&app.history.sent, outbound, t("Send")), None, 0.0, "B/s"),
+        Plot::DiskRead => (
+            (&app.history.disk_read, inbound, t("Read")),
+            None,
+            0.0,
+            "B/s",
+        ),
         Plot::DiskWrite => (
-            (&app.history.disk_write, outbound, "Write"),
+            (&app.history.disk_write, outbound, t("Write")),
             None,
             0.0,
             "B/s",
@@ -356,14 +361,14 @@ fn plot(app: &TaskottoApp, ui: &mut egui::Ui, binding: Plot, paint: ComponentPai
             "%",
         ),
         Plot::NetworkTraffic => (
-            (&app.history.received, inbound, "Receive"),
-            Some((&app.history.sent, outbound, "Send")),
+            (&app.history.received, inbound, t("Receive")),
+            Some((&app.history.sent, outbound, t("Send"))),
             0.0,
             "B/s",
         ),
         Plot::DiskTraffic => (
-            (&app.history.disk_read, inbound, "Read"),
-            Some((&app.history.disk_write, outbound, "Write")),
+            (&app.history.disk_read, inbound, t("Read")),
+            Some((&app.history.disk_write, outbound, t("Write"))),
             0.0,
             "B/s",
         ),
@@ -389,7 +394,7 @@ fn plot(app: &TaskottoApp, ui: &mut egui::Ui, binding: Plot, paint: ComponentPai
         ui.painter().text(
             rect.center(),
             Align2::CENTER_CENTER,
-            "Waiting for samples…",
+            t("Waiting for samples…"),
             FontId::proportional(12.0),
             paint.on_table(ui.visuals().text_color()),
         );
@@ -408,9 +413,9 @@ fn plot(app: &TaskottoApp, ui: &mut egui::Ui, binding: Plot, paint: ComponentPai
                 ui.colored_label(color, label);
             }
             ui.label(if unit == "%" {
-                "Common scale: 0–100%".to_owned()
+                t("Common scale: 0–100%").to_owned()
             } else {
-                format!("Common scale: 0–{}", format::rate(maximum as u64))
+                tf("Common scale: 0–{}", &[&(format::rate(maximum as u64))])
             });
         });
     }

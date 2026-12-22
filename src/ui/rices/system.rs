@@ -37,11 +37,11 @@ pub(in crate::ui) struct SystemPages {
 pub(super) fn app_history(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let paint = ComponentPaint::from_settings(&app.settings);
     let ten = paint.ten();
-    ui.heading(RichText::new("App history").size(24.0));
+    ui.heading(RichText::new(t("App history")).size(24.0));
     ui.label(
-        RichText::new(
+        RichText::new(t(
             "Linux process lifetime · currently running processes, not Windows app history",
-        )
+        ))
         .small()
         .weak(),
     );
@@ -57,19 +57,19 @@ pub(super) fn app_history(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         .collect();
     processes.sort_unstable_by_key(|p| std::cmp::Reverse(p.total_ticks));
     let ticks_per_second = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as f64;
-    ui.label(
+    ui.label(t(
         "CPU time is accumulated since each process started; exited processes are not retained.",
-    );
+    ));
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.add_sized([270.0, 26.0], egui::Label::new("Name"));
+        ui.add_sized([270.0, 26.0], egui::Label::new(t("Name")));
         ui.add_sized([84.0, 26.0], egui::Label::new("PID"));
-        ui.add_sized([122.0, 26.0], egui::Label::new("CPU time"));
-        ui.label("Memory");
+        ui.add_sized([122.0, 26.0], egui::Label::new(t("CPU time")));
+        ui.label(t("Memory"));
     });
     ui.separator();
     if processes.is_empty() {
-        ui.label("No running processes belong to the current user.");
+        ui.label(t("No running processes belong to the current user."));
         return;
     }
     egui::ScrollArea::vertical()
@@ -133,17 +133,19 @@ fn format_cpu_time(ticks: u64, ticks_per_second: f64) -> String {
 
 pub(super) fn startup(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        ui.heading(RichText::new("Startup").size(24.0));
+        ui.heading(RichText::new(t("Startup")).size(24.0));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Refresh").clicked() {
+            if ui.button(t("Refresh")).clicked() {
                 app.system_pages.startup = None;
             }
         });
     });
     ui.label(
-        RichText::new("XDG desktop-session autostart · read-only · not boot services")
-            .small()
-            .weak(),
+        RichText::new(t(
+            "XDG desktop-session autostart · read-only · not boot services",
+        ))
+        .small()
+        .weak(),
     );
     ui.add_space(10.0);
     let (entries, warnings) = app
@@ -154,7 +156,9 @@ pub(super) fn startup(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         ui.colored_label(Color32::from_rgb(150, 75, 27), warning);
     }
     if entries.is_empty() {
-        ui.label("No XDG autostart desktop files were found in the configured directories.");
+        ui.label(t(
+            "No XDG autostart desktop files were found in the configured directories.",
+        ));
         return;
     }
     egui::ScrollArea::both().show(ui, |ui| {
@@ -164,16 +168,16 @@ pub(super) fn startup(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             .min_col_width(98.0)
             .spacing([20.0, 10.0])
             .show(ui, |ui| {
-                for title in ["Name", "Status", "Source", "Command"] {
+                for title in [t("Name"), t("Status"), t("Source"), t("Command")] {
                     ui.label(RichText::new(title).strong());
                 }
                 ui.end_row();
                 for entry in entries {
                     ui.label(&entry.name);
                     ui.label(if entry.disabled {
-                        "Disabled"
+                        t("Disabled")
                     } else {
-                        "Configured"
+                        t("Configured")
                     });
                     ui.label(&entry.source);
                     ui.label(RichText::new(truncated(&entry.command, 72)).small())
@@ -182,7 +186,7 @@ pub(super) fn startup(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 }
             });
     });
-    ui.label(RichText::new("Configured does not guarantee the current desktop starts an entry (OnlyShowIn, TryExec and desktop policy can restrict it).").small().weak());
+    ui.label(RichText::new(t("Configured does not guarantee the current desktop starts an entry (OnlyShowIn, TryExec and desktop policy can restrict it).")).small().weak());
 }
 
 fn xdg_autostart_paths() -> Vec<(PathBuf, &'static str)> {
@@ -192,14 +196,14 @@ fn xdg_autostart_paths() -> Vec<(PathBuf, &'static str)> {
         .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")));
     let mut paths = Vec::new();
     if let Some(user) = user {
-        paths.push((user.join("autostart"), "User"));
+        paths.push((user.join("autostart"), t("User")));
     }
     let dirs = env::var("XDG_CONFIG_DIRS")
         .ok()
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "/etc/xdg".into());
     for path in dirs.split(':').map(Path::new).filter(|p| p.is_absolute()) {
-        paths.push((path.join("autostart"), "System"));
+        paths.push((path.join("autostart"), t("System")));
     }
     paths
 }
@@ -213,7 +217,7 @@ fn load_autostart(paths: &[(PathBuf, &'static str)]) -> (Vec<StartupEntry>, Vec<
             Ok(files) => files,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
             Err(err) => {
-                warnings.push(format!("Cannot read {}: {err}", directory.display()));
+                warnings.push(tf("Cannot read {}: {}", &[&(directory.display()), &(err)]));
                 continue;
             }
         };
@@ -233,7 +237,7 @@ fn load_autostart(paths: &[(PathBuf, &'static str)]) -> (Vec<StartupEntry>, Vec<
                         entries.push(entry);
                     }
                 }
-                Err(err) => warnings.push(format!("Cannot read {}: {err}", path.display())),
+                Err(err) => warnings.push(tf("Cannot read {}: {}", &[&(path.display()), &(err)])),
             }
         }
     }
@@ -293,36 +297,40 @@ fn truncated(input: &str, max_chars: usize) -> String {
 
 pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        ui.heading(RichText::new("Services").size(24.0));
+        ui.heading(RichText::new(t("Services")).size(24.0));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Refresh").clicked() {
+            if ui.button(t("Refresh")).clicked() {
                 app.system_pages.services = None;
                 app.system_pages.services_loading = None;
             }
         });
     });
     ui.label(
-        RichText::new("Your systemd user services · read-only, not Windows services")
-            .small()
-            .weak(),
+        RichText::new(t(
+            "Your systemd user services · read-only, not Windows services",
+        ))
+        .small()
+        .weak(),
     );
     ui.add_space(10.0);
     poll_services(app, ui.ctx());
     let Some(result) = &app.system_pages.services else {
         ui.spinner();
-        ui.label("Reading user services…");
+        ui.label(t("Reading user services…"));
         return;
     };
     let Ok(entries) = result else {
         ui.colored_label(
             Color32::from_rgb(155, 66, 26),
-            "systemd user service manager unavailable",
+            t("systemd user service manager unavailable"),
         );
         ui.label(result.as_ref().unwrap_err());
         return;
     };
     if entries.is_empty() {
-        ui.label("No user services are loaded in the current systemd manager.");
+        ui.label(t(
+            "No user services are loaded in the current systemd manager.",
+        ));
         return;
     }
     egui::ScrollArea::both().show(ui, |ui| {
@@ -331,7 +339,7 @@ pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             .striped(true)
             .spacing([20.0, 8.0])
             .show(ui, |ui| {
-                for label in ["Name", "Status", "State", "Description"] {
+                for label in [t("Name"), t("Status"), t("State"), t("Description")] {
                     ui.label(RichText::new(label).strong());
                 }
                 ui.end_row();
@@ -364,7 +372,8 @@ pub(super) fn poll_services(app: &mut TaskottoApp, ctx: &egui::Context) {
                 app.system_pages.services_loading = None;
             }
             Err(mpsc::TryRecvError::Disconnected) => {
-                app.system_pages.services = Some(Err("Service query stopped unexpectedly".into()));
+                app.system_pages.services =
+                    Some(Err(t("Service query stopped unexpectedly").into()));
                 app.system_pages.services_loading = None;
             }
             Err(mpsc::TryRecvError::Empty) => {}
@@ -384,7 +393,7 @@ fn query_user_services() -> Result<Vec<ServiceEntry>, String> {
             "list-units",
         ])
         .output()
-        .map_err(|err| format!("Cannot execute systemctl: {err}"))?;
+        .map_err(|err| tf("Cannot execute systemctl: {}", &[&(err)]))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(truncated(stderr.trim(), 200));

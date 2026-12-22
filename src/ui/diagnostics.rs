@@ -2,6 +2,7 @@
 //! These are hints for human investigation, never automated diagnoses or
 //! process-control triggers. Thresholds are display filters, not Linux limits.
 use super::History;
+use crate::i18n::{t, tf};
 use crate::monitor::{PressureMetric, PressureSnapshot};
 
 pub(super) struct PressureHint {
@@ -43,14 +44,17 @@ pub(super) fn analyze(
         && sustained(history, 0, cpu, 10.0)
     {
         let busy = if host_cpu_percent.is_finite() && host_cpu_percent >= 85.0 {
-            format!(" Host CPU busy: {host_cpu_percent:.1}% (separate utilization signal).")
+            tf(
+                " Host CPU busy: {}% (separate utilization signal).",
+                &[&format!("{:.1}", host_cpu_percent)],
+            )
         } else {
             String::new()
         };
         hints.push(PressureHint {
-            label: "Possible sustained CPU contention",
-            evidence: format!("CPU SOME stalls: {:.1}% (10s), {:.1}% (60s), >=10% in at least 6 of 8 recent readings.{busy}", cpu.avg10_percent, cpu.avg60_percent),
-            next_step: "Inspect the CPU process list and any relevant cgroup CPU throttling; high PSI alone does not identify the offending process.",
+            label: t("Possible sustained CPU contention"),
+            evidence: tf("CPU SOME stalls: {}% (10s), {}% (60s), >=10% in at least 6 of 8 recent readings.{}", &[&format!("{:.1}", cpu.avg10_percent), &format!("{:.1}", cpu.avg60_percent), &(busy)]),
+            next_step: t("Inspect the CPU process list and any relevant cgroup CPU throttling; high PSI alone does not identify the offending process."),
         });
     }
     let memory = current
@@ -67,9 +71,9 @@ pub(super) fn analyze(
         });
     if let Some((metric, full)) = memory {
         hints.push(PressureHint {
-            label: if full { "Possible sustained full memory stalls" } else { "Possible sustained memory contention" },
-            evidence: format!("Memory {} stalls: {:.1}% (10s), {:.1}% (60s), persistent in at least 6 of 8 recent readings.", if full { "FULL" } else { "SOME" }, metric.avg10_percent, metric.avg60_percent),
-            next_step: "Compare RAM/available memory and the relevant cgroup memory limit; PSI cannot prove which process or allocation caused it.",
+            label: if full { t("Possible sustained full memory stalls") } else { t("Possible sustained memory contention") },
+            evidence: tf("Memory {} stalls: {}% (10s), {}% (60s), persistent in at least 6 of 8 recent readings.", &[&(if full { "FULL" } else { "SOME" }), &format!("{:.1}", metric.avg10_percent), &format!("{:.1}", metric.avg60_percent)]),
+            next_step: t("Compare RAM/available memory and the relevant cgroup memory limit; PSI cannot prove which process or allocation caused it."),
         });
     }
     let io = current
@@ -86,9 +90,9 @@ pub(super) fn analyze(
         });
     if let Some((metric, full)) = io {
         hints.push(PressureHint {
-            label: if full { "Possible sustained full I/O stalls" } else { "Possible sustained I/O contention" },
-            evidence: format!("I/O {} stalls: {:.1}% (10s), {:.1}% (60s), persistent in at least 6 of 8 recent readings.", if full { "FULL" } else { "SOME" }, metric.avg10_percent, metric.avg60_percent),
-            next_step: "Inspect block device throughput and waiting processes; pressure does not identify a particular disk or application.",
+            label: if full { t("Possible sustained full I/O stalls") } else { t("Possible sustained I/O contention") },
+            evidence: tf("I/O {} stalls: {}% (10s), {}% (60s), persistent in at least 6 of 8 recent readings.", &[&(if full { "FULL" } else { "SOME" }), &format!("{:.1}", metric.avg10_percent), &format!("{:.1}", metric.avg60_percent)]),
+            next_step: t("Inspect block device throughput and waiting processes; pressure does not identify a particular disk or application."),
         });
     }
     hints

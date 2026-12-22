@@ -22,25 +22,27 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let ten = paint.ten();
     ui.add_space(if xp { 2.0 } else { 5.0 });
     ui.label(
-        RichText::new(if xp { "Process owners" } else { "Users" })
+        RichText::new(if xp { t("Process owners") } else { t("Users") })
             .size(if xp { 14.0 } else { 27.0 })
             .strong(),
     );
     ui.label(
-        RichText::new("Live Linux processes by owner · not a list of graphical login sessions")
-            .small()
-            .weak(),
+        RichText::new(t(
+            "Live Linux processes by owner · not a list of graphical login sessions",
+        ))
+        .small()
+        .weak(),
     );
     ui.add_space(10.0);
     if app.snapshot.is_none() {
         ui.spinner();
-        ui.label("Reading process owners…");
+        ui.label(t("Reading process owners…"));
         return;
     }
 
     let groups = by_uid(app.processes());
     if groups.is_empty() {
-        ui.label("No matching process owners.");
+        ui.label(t("No matching process owners."));
         return;
     }
     egui::ScrollArea::vertical()
@@ -52,7 +54,7 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 let memory: u64 = rows.iter().fold(0_u64, |sum, row| {
                     sum.saturating_add(row.process.resident_bytes)
                 });
-                let label = format!("{name}   ·   {} processes   ·   CPU {cpu:.1}%   ·   RSS {}", rows.len(), format::bytes(memory));
+                let label = tf("{}   ·   {} processes   ·   CPU {}%   ·   RSS {}", &[&(name), &(rows.len()), &format!("{:.1}", cpu), &(format::bytes(memory))]);
                 egui::Frame::new()
                     .fill(paint.table(if xp { Color32::from_rgb(250, 249, 241) } else { ten.table }))
                     .stroke(Stroke::new(1.0_f32, paint.border(if xp { Color32::from_rgb(157, 156, 141) } else { ten.border })))
@@ -65,10 +67,10 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                             .default_open(*uid == app.my_uid)
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.add_sized([235.0, 22.0], egui::Label::new(RichText::new("Process").strong()));
+                                    ui.add_sized([235.0, 22.0], egui::Label::new(RichText::new(t("Process")).strong()));
                                     ui.add_sized([65.0, 22.0], egui::Label::new(RichText::new("PID").strong()));
                                     ui.add_sized([90.0, 22.0], egui::Label::new(RichText::new("CPU").strong()));
-                                    ui.label(RichText::new("Memory (RSS)").strong());
+                                    ui.label(RichText::new(t("Memory (RSS)")).strong());
                                 });
                                 ui.separator();
                                 egui::ScrollArea::vertical()
@@ -94,7 +96,7 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                                                 ui.add_sized([65.0, 24.0], egui::Label::new(p.pid.to_string()));
                                                 ui.add_sized([90.0, 24.0], egui::Label::new(format!("{:.1}%", p.cpu_percent)));
                                                 ui.label(format::bytes(p.resident_bytes));
-                                                if ui.small_button("Inspect").clicked() {
+                                                if ui.small_button(t("Inspect")).clicked() {
                                                     app.selected = Some((p.pid, p.start_ticks));
                                                     app.page = Page::Details;
                                                 }
@@ -105,7 +107,7 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                     });
                 ui.add_space(5.0);
             }
-            ui.label(RichText::new("Resident totals sum per-process RSS and may count shared mapped pages more than once.").small().weak());
+            ui.label(RichText::new(t("Resident totals sum per-process RSS and may count shared mapped pages more than once.")).small().weak());
         });
 }
 

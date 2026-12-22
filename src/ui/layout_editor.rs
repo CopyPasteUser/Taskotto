@@ -14,7 +14,7 @@ pub(super) fn starter() -> LayoutSpec {
             title: "Overview".into(),
             widgets: vec![
                 Widget::Metric {
-                    label: "CPU load".into(),
+                    label: t("CPU load").into(),
                     binding: Metric::CpuPercent,
                 },
                 Widget::ProcessList {
@@ -27,14 +27,14 @@ pub(super) fn starter() -> LayoutSpec {
 }
 
 pub(super) fn draw(app: &mut TaskottoApp, ui: &mut egui::Ui, xp: bool) {
-    preference_section(ui, "Screen layout designer", xp);
+    preference_section(ui, t("Screen layout designer"), xp);
     ui.label(
-        RichText::new("Compose pages from safe, live-data widgets. A draft is only applied when valid; export the appearance above to save a new RicePack file.")
+        RichText::new(t("Compose pages from safe, live-data widgets. A draft is only applied when valid; export the appearance above to save a new RicePack file."))
             .small()
             .weak(),
     );
     if app.ricepack_library.editor_layout.is_none() {
-        if ui.button("Open layout designer").clicked() {
+        if ui.button(t("Open layout designer")).clicked() {
             app.ricepack_library.editor_layout =
                 Some(app.settings.custom_layout.clone().unwrap_or_else(starter));
             app.ricepack_library.editor_page = 0;
@@ -58,21 +58,21 @@ pub(super) fn draw(app: &mut TaskottoApp, ui: &mut egui::Ui, xp: bool) {
     let mut close = false;
 
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Reset draft from active layout").clicked() {
+        if ui.button(t("Reset draft from active layout")).clicked() {
             draft = app.settings.custom_layout.clone().unwrap_or_else(starter);
             page = 0;
             error = None;
         }
-        if ui.button("Discard draft").clicked() {
+        if ui.button(t("Discard draft")).clicked() {
             close = true;
         }
-        if ui.button("Apply to this session").clicked() {
+        if ui.button(t("Apply to this session")).clicked() {
             apply = true;
         }
     });
     let mut breakpoint = draft.compact_below.unwrap_or(680);
     if ui
-        .add(egui::Slider::new(&mut breakpoint, 480..=1024).text("Compact below (inner px)"))
+        .add(egui::Slider::new(&mut breakpoint, 480..=1024).text(t("Compact below (inner px)")))
         .changed()
     {
         draft.compact_below = Some(breakpoint);
@@ -88,7 +88,7 @@ pub(super) fn draw(app: &mut TaskottoApp, ui: &mut egui::Ui, xp: bool) {
         if ui
             .add_enabled(
                 draft.pages.len() < MAX_PAGES,
-                egui::Button::new("Add screen"),
+                egui::Button::new(t("Add screen")),
             )
             .clicked()
         {
@@ -104,7 +104,7 @@ pub(super) fn draw(app: &mut TaskottoApp, ui: &mut egui::Ui, xp: bool) {
             page = draft.pages.len() - 1;
         }
         if ui
-            .add_enabled(draft.pages.len() > 1, egui::Button::new("Remove screen"))
+            .add_enabled(draft.pages.len() > 1, egui::Button::new(t("Remove screen")))
             .clicked()
         {
             draft.pages.remove(page);
@@ -115,16 +115,16 @@ pub(super) fn draw(app: &mut TaskottoApp, ui: &mut egui::Ui, xp: bool) {
     ui.horizontal_wrapped(|ui| {
         ui.label("ID");
         ui.add(egui::TextEdit::singleline(&mut screen.id).desired_width(120.0));
-        ui.label("Title");
+        ui.label(t("Title"));
         ui.add(egui::TextEdit::singleline(&mut screen.title).desired_width(210.0));
     });
     ui.horizontal_wrapped(|ui| {
-        ui.radio_value(&mut compact, false, "Standard / large");
-        ui.radio_value(&mut compact, true, "Compact fallback");
+        ui.radio_value(&mut compact, false, t("Standard / large"));
+        ui.radio_value(&mut compact, true, t("Compact fallback"));
         if compact
             && screen.compact_widgets.is_empty()
             && ui
-                .button("Copy standard widgets as starting point")
+                .button(t("Copy standard widgets as starting point"))
                 .clicked()
         {
             screen.compact_widgets.clone_from(&screen.widgets);
@@ -136,7 +136,9 @@ pub(super) fn draw(app: &mut TaskottoApp, ui: &mut egui::Ui, xp: bool) {
         &mut screen.widgets
     };
     if widgets.is_empty() {
-        ui.label("No compact override. The standard widgets will remain visible at all widths.");
+        ui.label(t(
+            "No compact override. The standard widgets will remain visible at all widths.",
+        ));
     }
     let count = widgets.len();
     let mut edit = None;
@@ -166,7 +168,7 @@ pub(super) fn draw(app: &mut TaskottoApp, ui: &mut egui::Ui, xp: bool) {
                 }
             }
         } else {
-            ui.label("Widget limit reached (16 per screen).");
+            ui.label(t("Widget limit reached (16 per screen)."));
         }
     });
 
@@ -175,11 +177,11 @@ pub(super) fn draw(app: &mut TaskottoApp, ui: &mut egui::Ui, xp: bool) {
             Ok(()) => {
                 app.settings.custom_layout = Some(draft.clone());
                 app.notification = Some(
-                    "Valid screen layout applied for this session. Export current appearance to save it as a new RicePack.".into(),
+                    t("Valid screen layout applied for this session. Export current appearance to save it as a new RicePack.").into(),
                 );
                 error = None;
             }
-            Err(reason) => error = Some(format!("Layout not applied: {reason}")),
+            Err(reason) => error = Some(tf("Layout not applied: {}", &[&(reason)])),
         }
     }
     if let Some(message) = error.as_deref() {
@@ -196,13 +198,13 @@ pub(super) fn draw(app: &mut TaskottoApp, ui: &mut egui::Ui, xp: bool) {
 fn presets() -> [(&'static str, Widget); 7] {
     [
         (
-            "Heading",
+            t("Heading"),
             Widget::Heading {
                 text: "Section".into(),
             },
         ),
         (
-            "Metric",
+            t("Metric"),
             Widget::Metric {
                 label: "CPU".into(),
                 binding: Metric::CpuPercent,
@@ -216,9 +218,9 @@ fn presets() -> [(&'static str, Widget); 7] {
             },
         ),
         (
-            "Gauge",
+            t("Gauge"),
             Widget::Gauge {
-                label: "Memory".into(),
+                label: t("Memory").into(),
                 binding: Gauge::MemoryPercent,
             },
         ),
@@ -229,7 +231,7 @@ fn presets() -> [(&'static str, Widget); 7] {
             },
         ),
         (
-            "Toolbar",
+            t("Toolbar"),
             Widget::Toolbar {
                 actions: vec![ToolbarAction::Refresh],
             },
@@ -259,13 +261,13 @@ fn widget_controls(
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(format!("{}. {}", index + 1, kind_label(widget))).strong());
-            if index > 0 && ui.small_button("Move up").clicked() {
+            if index > 0 && ui.small_button(t("Move up")).clicked() {
                 operation = Some(WidgetEdit::Up(index));
             }
-            if index + 1 < count && ui.small_button("Move down").clicked() {
+            if index + 1 < count && ui.small_button(t("Move down")).clicked() {
                 operation = Some(WidgetEdit::Down(index));
             }
-            if ui.small_button("Remove ×").clicked() {
+            if ui.small_button(t("Remove ×")).clicked() {
                 operation = Some(WidgetEdit::Remove(index));
             }
         });
@@ -284,14 +286,14 @@ fn widget_controls(
                     .show_ui(ui, |ui| {
                         for (value, name) in [
                             (Plot::Cpu, "CPU"),
-                            (Plot::Memory, "Memory"),
-                            (Plot::NetworkReceived, "Network receive"),
-                            (Plot::NetworkSent, "Network send"),
-                            (Plot::DiskRead, "Disk read"),
-                            (Plot::DiskWrite, "Disk write"),
+                            (Plot::Memory, t("Memory")),
+                            (Plot::NetworkReceived, t("Network receive")),
+                            (Plot::NetworkSent, t("Network send")),
+                            (Plot::DiskRead, t("Disk read")),
+                            (Plot::DiskWrite, t("Disk write")),
                             (Plot::CpuMemory, "CPU / RAM · %"),
-                            (Plot::NetworkTraffic, "Network receive / send · B/s"),
-                            (Plot::DiskTraffic, "Disk read / write · B/s"),
+                            (Plot::NetworkTraffic, t("Network receive / send · B/s")),
+                            (Plot::DiskTraffic, t("Disk read / write · B/s")),
                         ] {
                             ui.selectable_value(binding, value, name);
                         }
@@ -305,12 +307,12 @@ fn widget_controls(
                         Gauge::MemoryPercent => "RAM",
                     })
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(binding, Gauge::CpuPercent, "CPU load");
-                        ui.selectable_value(binding, Gauge::MemoryPercent, "Memory used");
+                        ui.selectable_value(binding, Gauge::CpuPercent, t("CPU load"));
+                        ui.selectable_value(binding, Gauge::MemoryPercent, t("Memory used"));
                     });
             }
             Widget::StatusStrip { bindings } => {
-                ui.label("Metrics (1–5)");
+                ui.label(t("Metrics (1–5)"));
                 ui.horizontal_wrapped(|ui| {
                     for value in all_metrics() {
                         let mut selected = bindings.contains(&value);
@@ -325,12 +327,12 @@ fn widget_controls(
                 });
             }
             Widget::Toolbar { actions } => {
-                ui.label("Built-in actions only (1–3)");
+                ui.label(t("Built-in actions only (1–3)"));
                 ui.horizontal_wrapped(|ui| {
                     for (value, name) in [
-                        (ToolbarAction::Refresh, "Refresh"),
-                        (ToolbarAction::FocusSearch, "Search"),
-                        (ToolbarAction::EndProcess, "Confirm end process"),
+                        (ToolbarAction::Refresh, t("Refresh")),
+                        (ToolbarAction::FocusSearch, t("Search")),
+                        (ToolbarAction::EndProcess, t("Confirm end process")),
                     ] {
                         let mut selected = actions.contains(&value);
                         if ui.checkbox(&mut selected, name).changed() {
@@ -344,15 +346,15 @@ fn widget_controls(
                 });
             }
             Widget::ProcessList { columns } => {
-                ui.label("Process columns; Name is required for safe selection");
+                ui.label(t("Process columns; Name is required for safe selection"));
                 ui.horizontal_wrapped(|ui| {
                     let mut required = true;
-                    ui.add_enabled(false, egui::Checkbox::new(&mut required, "Name"));
+                    ui.add_enabled(false, egui::Checkbox::new(&mut required, t("Name")));
                     for (value, name) in [
                         (ProcessColumn::Pid, "PID"),
                         (ProcessColumn::Cpu, "CPU"),
-                        (ProcessColumn::Memory, "Memory"),
-                        (ProcessColumn::Threads, "Threads"),
+                        (ProcessColumn::Memory, t("Memory")),
+                        (ProcessColumn::Threads, t("Threads")),
                     ] {
                         let mut selected = columns.contains(&value);
                         if ui.checkbox(&mut selected, name).changed() {
@@ -401,13 +403,13 @@ fn all_metrics() -> [Metric; 10] {
 
 fn kind_label(widget: &Widget) -> &'static str {
     match widget {
-        Widget::Heading { .. } => "Heading",
-        Widget::Metric { .. } => "Metric",
-        Widget::Plot { .. } => "History graph",
-        Widget::Gauge { .. } => "Gauge",
-        Widget::StatusStrip { .. } => "Status strip",
-        Widget::Toolbar { .. } => "Toolbar",
-        Widget::ProcessList { .. } => "Process list",
+        Widget::Heading { .. } => t("Heading"),
+        Widget::Metric { .. } => t("Metric"),
+        Widget::Plot { .. } => t("History graph"),
+        Widget::Gauge { .. } => t("Gauge"),
+        Widget::StatusStrip { .. } => t("Status strip"),
+        Widget::Toolbar { .. } => t("Toolbar"),
+        Widget::ProcessList { .. } => t("Process list"),
     }
 }
 

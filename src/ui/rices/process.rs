@@ -83,11 +83,11 @@ fn grouped_rows(app: &TaskottoApp, rows: Vec<ProcessRow>) -> Vec<Entry> {
         .partition(|row| row.process.user_id == app.my_uid);
     let mut entries = Vec::with_capacity(owned.len() + rest.len() + 2);
     if !owned.is_empty() {
-        entries.push(Entry::Section("User processes", owned.len()));
+        entries.push(Entry::Section(t("User processes"), owned.len()));
         entries.extend(owned.into_iter().map(Entry::Process));
     }
     if !rest.is_empty() {
-        entries.push(Entry::Section("Other processes", rest.len()));
+        entries.push(Entry::Section(t("Other processes"), rest.len()));
         entries.extend(rest.into_iter().map(Entry::Process));
     }
     entries
@@ -106,13 +106,14 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let search = ui.add_sized(
                 [ui.available_width().min(300.0), 24.0],
-                egui::TextEdit::singleline(&mut app.query).hint_text("Filter processes (Ctrl+F)"),
+                egui::TextEdit::singleline(&mut app.query)
+                    .hint_text(t("Filter processes (Ctrl+F)")),
             );
             if app.focus_search {
                 search.request_focus();
                 app.focus_search = false;
             }
-            if ui.small_button("Clear ×").clicked() {
+            if ui.small_button(t("Clear ×")).clicked() {
                 app.query.clear();
             }
         });
@@ -120,7 +121,7 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     ui.add_space(if xp { 2.0 } else { 5.0 });
     if app.snapshot.is_none() {
         ui.spinner();
-        ui.label("Loading Linux process information…");
+        ui.label(t("Loading Linux process information…"));
         return;
     }
     let rows = app.processes();
@@ -132,8 +133,8 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 ui.set_min_height((ui.available_height() - 12.0).max(100.0));
                 ui.add_space(32.0);
                 ui.vertical_centered(|ui| {
-                    ui.colored_label(paint.on_table(ten.ink), "No matching processes");
-                    if ui.button("Clear filter").clicked() {
+                    ui.colored_label(paint.on_table(ten.ink), t("No matching processes"));
+                    if ui.button(t("Clear filter")).clicked() {
                         app.query.clear();
                     }
                 });
@@ -181,7 +182,7 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         ui.add_space(4.0);
         let mut all_users = !app.settings.only_my_processes;
         if ui
-            .checkbox(&mut all_users, "Show processes from all users")
+            .checkbox(&mut all_users, t("Show processes from all users"))
             .changed()
         {
             app.settings.only_my_processes = !all_users;
@@ -228,32 +229,32 @@ fn header(app: &mut TaskottoApp, ui: &mut egui::Ui, layout: &TableColumns, paint
         let label = match column {
             Column::Name => {
                 if xp {
-                    "Image Name"
+                    t("Image Name")
                 } else {
-                    "Name"
+                    t("Name")
                 }
             }
             Column::Pid => "PID",
             Column::Cpu => "CPU",
             Column::Memory => {
                 if xp {
-                    "Mem Usage"
+                    t("Mem Usage")
                 } else {
-                    "Memory"
+                    t("Memory")
                 }
             }
             Column::Io => {
                 if xp {
-                    "I/O Bytes"
+                    t("I/O Bytes")
                 } else {
-                    "Disk I/O"
+                    t("Disk I/O")
                 }
             }
             Column::User => {
                 if xp {
-                    "User Name"
+                    t("User Name")
                 } else {
-                    "User"
+                    t("User")
                 }
             }
         };
@@ -308,7 +309,7 @@ fn header(app: &mut TaskottoApp, ui: &mut egui::Ui, layout: &TableColumns, paint
                 }
                 app.save_preferences(ui.ctx());
             }
-            response.on_hover_text(format!("Sort by {label}"));
+            response.on_hover_text(tf("Sort by {}", &[&(label)]));
             if app.settings.sort_by == sort {
                 painter.text(
                     egui::pos2(
@@ -501,17 +502,17 @@ fn process_row(
         app.page = Page::Details;
     }
     response.on_hover_text(&p.command).context_menu(|ui| {
-        if ui.button("View process details").clicked() {
+        if ui.button(t("View process details")).clicked() {
             app.selected = Some((p.pid, p.start_ticks));
             app.page = Page::Details;
             ui.close();
         }
         ui.separator();
         for (label, action) in [
-            ("End process…", SignalAction::Terminate),
-            ("Force kill…", SignalAction::ForceKill),
-            ("Suspend process…", SignalAction::Stop),
-            ("Resume process…", SignalAction::Continue),
+            (t("End process…"), SignalAction::Terminate),
+            (t("Force kill…"), SignalAction::ForceKill),
+            (t("Suspend process…"), SignalAction::Stop),
+            (t("Resume process…"), SignalAction::Continue),
         ] {
             if ui
                 .add_enabled(can_signal_process(p), egui::Button::new(label))

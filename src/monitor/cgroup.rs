@@ -1,6 +1,7 @@
 //! Selected-process, read-only cgroup v2 inspection. Counters describe the
 //! cgroup (including other members/descendants), not just the chosen PID.
 use super::{PressureMetric, psi::parse_pressure, start_ticks};
+use crate::i18n::{t, tf};
 use std::{
     fs,
     path::{Component, Path, PathBuf},
@@ -126,26 +127,26 @@ pub(crate) fn inspect(pid: i32, original_start: u64) -> Result<CgroupReport, Str
 
 fn inspect_under(pid: i32, original_start: u64, root: &Path) -> Result<CgroupReport, String> {
     if start_ticks(pid).map_err(|err| err.to_string())? != original_start {
-        return Err("Selected PID identity changed before cgroup inspection".into());
+        return Err(t("Selected PID identity changed before cgroup inspection").into());
     }
     if !root.join("cgroup.controllers").exists() {
-        return Err("cgroup v2 hierarchy unavailable or not mounted here".into());
+        return Err(t("cgroup v2 hierarchy unavailable or not mounted here").into());
     }
     let member = fs::read_to_string(format!("/proc/{pid}/cgroup"))
-        .map_err(|err| format!("Cannot read cgroup membership: {err}"))?;
-    let path = parse_unified_path(&member).ok_or("No valid unified cgroup v2 membership")?;
-    let target = safe_cgroup_path(root, &path).ok_or("Invalid cgroup path")?;
+        .map_err(|err| tf("Cannot read cgroup membership: {}", &[&(err)]))?;
+    let path = parse_unified_path(&member).ok_or(t("No valid unified cgroup v2 membership"))?;
+    let target = safe_cgroup_path(root, &path).ok_or(t("Invalid cgroup path"))?;
     // cgroupfs paths are kernel-managed; ensure a path cannot traverse a
     // different mount, even in unusual nested namespace configurations.
     let canonical_root = fs::canonicalize(root).map_err(|err| err.to_string())?;
     let canonical_target =
-        fs::canonicalize(&target).map_err(|err| format!("Cgroup unavailable: {err}"))?;
+        fs::canonicalize(&target).map_err(|err| tf("Cgroup unavailable: {}", &[&(err)]))?;
     if !canonical_target.starts_with(&canonical_root) {
-        return Err("Cgroup path escapes mounted hierarchy".into());
+        return Err(t("Cgroup path escapes mounted hierarchy").into());
     }
     use std::os::unix::fs::MetadataExt;
     let inode = fs::metadata(&canonical_target)
-        .map_err(|err| format!("Cannot identify cgroup inode: {err}"))?
+        .map_err(|err| tf("Cannot identify cgroup inode: {}", &[&(err)]))?
         .ino();
     let cpu = fs::read_to_string(target.join("cpu.stat")).unwrap_or_default();
     let memory_bytes = read_number(&target.join("memory.current"));
@@ -166,19 +167,19 @@ fn inspect_under(pid: i32, original_start: u64, root: &Path) -> Result<CgroupRep
         .and_then(parse_io_stat)
         .map_or((None, None), |(read, write)| (Some(read), Some(write)));
     if start_ticks(pid).map_err(|err| err.to_string())? != original_start {
-        return Err("Selected PID identity changed during cgroup inspection".into());
+        return Err(t("Selected PID identity changed during cgroup inspection").into());
     }
     let latest_membership = fs::read_to_string(format!("/proc/{pid}/cgroup"))
-        .map_err(|err| format!("Cannot recheck cgroup membership: {err}"))?;
+        .map_err(|err| tf("Cannot recheck cgroup membership: {}", &[&(err)]))?;
     if parse_unified_path(&latest_membership).as_deref() != Some(path.as_str()) {
-        return Err("Selected process moved to another cgroup during inspection".into());
+        return Err(t("Selected process moved to another cgroup during inspection").into());
     }
     if fs::metadata(&canonical_target)
-        .map_err(|err| format!("Cgroup changed during inspection: {err}"))?
+        .map_err(|err| tf("Cgroup changed during inspection: {}", &[&(err)]))?
         .ino()
         != inode
     {
-        return Err("Cgroup was replaced during inspection".into());
+        return Err(t("Cgroup was replaced during inspection").into());
     }
     Ok(CgroupReport {
         associations: associations_from_path(&path),
@@ -311,8 +312,8 @@ fn associations_from_path(path: &str) -> Vec<AssociationHint> {
             && id.bytes().all(|b| b.is_ascii_hexdigit())
         {
             hints.push(AssociationHint {
-                category: "Docker-like cgroup scope",
-                detail: format!("ID prefix {} (unverified)", &id[..12]),
+                category: t("Docker-like cgroup scope"),
+                detail: tf("ID prefix {} (unverified)", &[&(&id[..12])]),
             });
         } else if let Some(id) = component
             .strip_prefix("libpod-")
@@ -321,22 +322,22 @@ fn associations_from_path(path: &str) -> Vec<AssociationHint> {
             && id.bytes().all(|b| b.is_ascii_hexdigit())
         {
             hints.push(AssociationHint {
-                category: "Podman-like cgroup scope",
-                detail: format!("ID prefix {} (unverified)", &id[..12]),
+                category: t("Podman-like cgroup scope"),
+                detail: tf("ID prefix {} (unverified)", &[&(&id[..12])]),
             });
         } else if component.starts_with("app-flatpak-") && component.ends_with(".scope") {
             hints.push(AssociationHint {
-                category: "Flatpak-like cgroup scope",
+                category: t("Flatpak-like cgroup scope"),
                 detail: component.to_owned(),
             });
         } else if component.ends_with(".service") && component.len() > ".service".len() {
             hints.push(AssociationHint {
-                category: "systemd service-like path segment",
+                category: t("systemd service-like path segment"),
                 detail: component.to_owned(),
             });
         } else if component.ends_with(".scope") && component.len() > ".scope".len() {
             hints.push(AssociationHint {
-                category: "systemd scope-like path segment",
+                category: t("systemd scope-like path segment"),
                 detail: component.to_owned(),
             });
         }

@@ -1,5 +1,6 @@
 //! Small, versioned RicePack screen vocabulary. Never executes user code.
 //! Everything exposed here is a named, read-only Taskotto data source.
+use crate::i18n::t;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -67,15 +68,15 @@ impl Metric {
     pub fn label(self) -> &'static str {
         match self {
             Self::CpuPercent => "CPU",
-            Self::MemoryUsed => "Memory used",
-            Self::MemoryTotal => "Memory total",
+            Self::MemoryUsed => t("Memory used"),
+            Self::MemoryTotal => t("Memory total"),
             Self::MemoryPercent => "RAM",
-            Self::Processes => "Processes",
-            Self::Uptime => "Uptime",
-            Self::NetworkReceived => "Receive",
-            Self::NetworkSent => "Send",
-            Self::DiskRead => "Disk read",
-            Self::DiskWrite => "Disk write",
+            Self::Processes => t("Processes"),
+            Self::Uptime => t("Uptime"),
+            Self::NetworkReceived => t("Receive"),
+            Self::NetworkSent => t("Send"),
+            Self::DiskRead => t("Disk read"),
+            Self::DiskWrite => t("Disk write"),
         }
     }
 }
@@ -125,11 +126,11 @@ pub enum ProcessColumn {
 impl ProcessColumn {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Name => "Process",
+            Self::Name => t("Process"),
             Self::Pid => "PID",
             Self::Cpu => "CPU",
-            Self::Memory => "Memory",
-            Self::Threads => "Threads",
+            Self::Memory => t("Memory"),
+            Self::Threads => t("Threads"),
         }
     }
 }

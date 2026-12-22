@@ -14,16 +14,24 @@ pub(super) enum Focus {
     Network,
 }
 
-const TABS: [(Page, &str, Focus); 5] = [
-    (Page::Processes, "CPU", Focus::Cpu),
-    (Page::Performance, "Memory", Focus::Memory),
-    (Page::MacEnergy, "Energy", Focus::Energy),
-    (Page::MacDisk, "Disk", Focus::Disk),
-    (Page::Networking, "Network", Focus::Network),
-];
+fn tabs() -> [(Page, &'static str, Focus); 5] {
+    // The toolbar segment is too narrow for "Arbeitsspeicher".
+    let memory = match t("Memory") {
+        "Arbeitsspeicher" => "Speicher",
+        other => other,
+    };
+    [
+        (Page::Processes, "CPU", Focus::Cpu),
+        (Page::Performance, memory, Focus::Memory),
+        (Page::MacEnergy, t("Energy"), Focus::Energy),
+        (Page::MacDisk, t("Disk"), Focus::Disk),
+        (Page::Networking, t("Network"), Focus::Network),
+    ]
+}
 
 fn focus(page: Page) -> Focus {
-    TABS.iter()
+    tabs()
+        .iter()
         .find(|(p, _, _)| *p == page)
         .map_or(Focus::Cpu, |(_, _, f)| *f)
 }
@@ -67,7 +75,7 @@ pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
             painter.text(
                 egui::pos2(left, cy - 7.0),
                 Align2::LEFT_CENTER,
-                "Activity Monitor",
+                t("Activity Monitor"),
                 FontId::proportional(13.5),
                 ink,
             );
@@ -75,9 +83,9 @@ pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                 egui::pos2(left, cy + 9.0),
                 Align2::LEFT_CENTER,
                 if app.settings.only_my_processes {
-                    "My Processes"
+                    t("My Processes")
                 } else {
-                    "All Processes"
+                    t("All Processes")
                 },
                 FontId::proportional(11.0),
                 muted,
@@ -85,7 +93,7 @@ pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
             let mut x = left + 128.0;
             let can_stop = app.selected_process().is_some_and(can_signal_process);
             if tool_button(ui, egui::pos2(x, cy), Tool::Stop, can_stop, ink)
-                .on_hover_text("Quit the selected process (confirmation required)")
+                .on_hover_text(t("Quit the selected process (confirmation required)"))
                 .clicked()
             {
                 app.queue_action(SignalAction::Terminate);
@@ -98,14 +106,14 @@ pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                 app.selected_process().is_some(),
                 ink,
             )
-            .on_hover_text("Inspect the selected process")
+            .on_hover_text(t("Inspect the selected process"))
             .clicked()
             {
                 app.mac_info_open = true;
             }
             x += 38.0;
             let more = tool_button(ui, egui::pos2(x, cy), Tool::More, true, ink)
-                .on_hover_text("View options");
+                .on_hover_text(t("View options"));
             egui::Popup::menu(&more).show(|ui| view_menu(app, ui));
             let tools_end = x + 22.0;
             // Window buttons at the right end, then the search field.
@@ -219,35 +227,41 @@ fn tool_button(
 fn view_menu(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     let mut all = !app.settings.only_my_processes;
-    if ui.checkbox(&mut all, "All Processes").changed() {
+    if ui.checkbox(&mut all, t("All Processes")).changed() {
         app.settings.only_my_processes = !all;
         app.save_preferences(&ctx);
     }
     if ui
-        .checkbox(&mut app.settings.tree_view, "All Processes, Hierarchically")
+        .checkbox(
+            &mut app.settings.tree_view,
+            t("All Processes, Hierarchically"),
+        )
         .changed()
     {
         app.save_preferences(&ctx);
     }
     if ui
-        .checkbox(&mut app.settings.show_kernel_threads, "Show kernel threads")
+        .checkbox(
+            &mut app.settings.show_kernel_threads,
+            t("Show kernel threads"),
+        )
         .changed()
     {
         app.save_preferences(&ctx);
     }
-    ui.menu_button("Update Frequency", |ui| {
+    ui.menu_button(t("Update Frequency"), |ui| {
         if app.settings.low_overhead {
             ui.label(
-                RichText::new("Low-overhead active: minimum 3 s actual interval")
+                RichText::new(t("Low-overhead active: minimum 3 s actual interval"))
                     .small()
                     .weak(),
             );
         }
         for (interval, name) in [
-            (500, "Very often"),
-            (1500, "Often"),
-            (5000, "Normal"),
-            (10000, "Less often"),
+            (500, t("Very often")),
+            (1500, t("Often")),
+            (5000, t("Normal")),
+            (10000, t("Less often")),
         ] {
             if ui
                 .selectable_label(app.settings.refresh_ms == interval, name)
@@ -260,7 +274,7 @@ fn view_menu(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         }
     });
     ui.separator();
-    if ui.button("Preferences…").clicked() {
+    if ui.button(t("Preferences…")).clicked() {
         app.page = Page::Preferences;
         ui.close();
     }
@@ -302,7 +316,7 @@ fn search_field(
         egui::TextEdit::singleline(&mut app.query)
             .id(egui::Id::new("mac-search"))
             .frame(false)
-            .hint_text("Search")
+            .hint_text(t("Search"))
             .vertical_align(egui::Align::Center),
     );
     if app.focus_search {
@@ -316,9 +330,9 @@ fn segments(app: &mut TaskottoApp, ui: &mut egui::Ui, rect: egui::Rect, paint: &
     let pal = paint.mac();
     let painter = ui.painter().clone();
     painter.rect_filled(rect, 6.0, paint.control(pal.segment_bg));
-    let width = rect.width() / TABS.len() as f32;
-    let active = TABS.iter().position(|(page, _, _)| *page == app.page);
-    for (index, (page, name, _)) in TABS.iter().enumerate() {
+    let width = rect.width() / tabs().len() as f32;
+    let active = tabs().iter().position(|(page, _, _)| *page == app.page);
+    for (index, (page, name, _)) in tabs().iter().enumerate() {
         let cell = egui::Rect::from_min_size(
             rect.min + egui::vec2(width * index as f32, 0.0),
             egui::vec2(width, rect.height()),
@@ -399,13 +413,13 @@ pub(super) fn vertical_navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
                 ui.visuals_mut().override_text_color = Some(paint.on_control(pal.toolbar, pal.ink));
             }
             ui.label(
-                RichText::new("ACTIVITY")
+                RichText::new(t("ACTIVITY"))
                     .small()
                     .strong()
                     .color(paint.on_control(pal.toolbar, pal.muted)),
             );
             ui.add_space(7.0);
-            for (page, name, _) in TABS {
+            for (page, name, _) in tabs() {
                 let active = app.page == page;
                 let button = if paint.control.is_some() || paint.selection.is_some() {
                     egui::Button::new(RichText::new(name).color(if active {
@@ -428,7 +442,7 @@ pub(super) fn vertical_navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
                 ui.add_space(2.0);
             }
             ui.separator();
-            if ui.button("Preferences…").clicked() {
+            if ui.button(t("Preferences…")).clicked() {
                 app.page = Page::Preferences;
             }
         });
@@ -463,11 +477,11 @@ pub(super) fn statusbar(app: &TaskottoApp, ctx: &egui::Context) {
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         let label = match current {
-                            Focus::Cpu => "CPU LOAD",
-                            Focus::Memory => "MEMORY USED",
-                            Focus::Energy => "CPU ACTIVITY (ENERGY PROXY)",
-                            Focus::Disk => "DISK ACTIVITY",
-                            Focus::Network => "NETWORK ACTIVITY",
+                            Focus::Cpu => t("CPU LOAD"),
+                            Focus::Memory => t("MEMORY USED"),
+                            Focus::Energy => t("CPU ACTIVITY (ENERGY PROXY)"),
+                            Focus::Disk => t("DISK ACTIVITY"),
+                            Focus::Network => t("NETWORK ACTIVITY"),
                         };
                         ui.label(
                             RichText::new(label)
@@ -510,10 +524,13 @@ pub(super) fn statusbar(app: &TaskottoApp, ctx: &egui::Context) {
                 if let Some(s) = &app.snapshot {
                     let stats = match current {
                         Focus::Cpu => vec![
-                            ("CPU used", format!("{:.1}%", s.cpu_percent)),
-                            ("Idle", format!("{:.1}%", 100.0 - s.cpu_percent.min(100.0))),
+                            (t("CPU used"), format!("{:.1}%", s.cpu_percent)),
                             (
-                                "Processes / threads",
+                                t("Idle"),
+                                format!("{:.1}%", 100.0 - s.cpu_percent.min(100.0)),
+                            ),
+                            (
+                                t("Processes / threads"),
                                 format!(
                                     "{} / {}",
                                     s.processes.len(),
@@ -522,35 +539,38 @@ pub(super) fn statusbar(app: &TaskottoApp, ctx: &egui::Context) {
                             ),
                         ],
                         Focus::Memory => vec![
-                            ("Physical Memory", format::bytes(s.memory.total)),
-                            ("Memory Used", format::bytes(s.memory.used())),
+                            (t("Physical Memory"), format::bytes(s.memory.total)),
+                            (t("Memory Used"), format::bytes(s.memory.used())),
                             (
-                                "Swap Used",
+                                t("Swap Used"),
                                 format::bytes(
                                     s.memory.swap_total.saturating_sub(s.memory.swap_free),
                                 ),
                             ),
                         ],
                         Focus::Energy => vec![
-                            ("System CPU activity", format!("{:.1}%", s.cpu_percent)),
-                            ("Energy Impact", "Not exposed by /proc".to_owned()),
-                            ("Active processes", s.processes.len().to_string()),
+                            (t("System CPU activity"), format!("{:.1}%", s.cpu_percent)),
+                            (t("Energy Impact"), t("Not exposed by /proc").to_owned()),
+                            (t("Active processes"), s.processes.len().to_string()),
                         ],
                         Focus::Disk => vec![
-                            ("Data read/sec", format::rate(s.rates.disk_read_per_second)),
                             (
-                                "Data written/sec",
+                                t("Data read/sec"),
+                                format::rate(s.rates.disk_read_per_second),
+                            ),
+                            (
+                                t("Data written/sec"),
                                 format::rate(s.rates.disk_write_per_second),
                             ),
-                            ("Scope", "Block devices".to_owned()),
+                            (t("Scope"), t("Block devices").to_owned()),
                         ],
                         Focus::Network => vec![
                             (
-                                "Data received/sec",
+                                t("Data received/sec"),
                                 format::rate(s.rates.received_per_second),
                             ),
-                            ("Data sent/sec", format::rate(s.rates.sent_per_second)),
-                            ("Scope", "Non-loopback aggregate".to_owned()),
+                            (t("Data sent/sec"), format::rate(s.rates.sent_per_second)),
+                            (t("Scope"), t("Non-loopback aggregate").to_owned()),
                         ],
                     };
                     egui::Grid::new("mac-summary-stats")
@@ -574,7 +594,7 @@ pub(super) fn statusbar(app: &TaskottoApp, ctx: &egui::Context) {
                         });
                 } else {
                     ui.spinner();
-                    ui.label("Reading Linux activity…");
+                    ui.label(t("Reading Linux activity…"));
                 }
             });
         });
@@ -632,18 +652,18 @@ enum Column {
 impl Column {
     fn name(self) -> &'static str {
         match self {
-            Self::Name => "Process Name",
+            Self::Name => t("Process Name"),
             Self::Cpu => "% CPU",
-            Self::CpuTime => "CPU Time",
-            Self::Threads => "Threads",
-            Self::Memory => "Memory",
-            Self::Virtual => "Virtual Mem",
+            Self::CpuTime => t("CPU Time"),
+            Self::Threads => t("Threads"),
+            Self::Memory => t("Memory"),
+            Self::Virtual => t("Virtual Mem"),
             Self::Pid => "PID",
-            Self::User => "User",
-            Self::Read => "Bytes Read",
-            Self::Written => "Bytes Written",
-            Self::ReadRate => "Read/sec",
-            Self::WriteRate => "Write/sec",
+            Self::User => t("User"),
+            Self::Read => t("Bytes Read"),
+            Self::Written => t("Bytes Written"),
+            Self::ReadRate => t("Read/sec"),
+            Self::WriteRate => t("Write/sec"),
         }
     }
     fn sort(self) -> Option<SortBy> {
@@ -812,22 +832,22 @@ pub(super) fn process_table(app: &mut TaskottoApp, ui: &mut egui::Ui, focus: Foc
     let pal = paint.mac();
     let Some(_) = &app.snapshot else {
         ui.spinner();
-        ui.label("Reading live Linux processes…");
+        ui.label(t("Reading live Linux processes…"));
         return;
     };
     let rows = app.processes();
     let note = match focus {
         Focus::Cpu => {
-            "Linux process CPU is sampled from /proc; CPU Time is accumulated process time."
+            t("Linux process CPU is sampled from /proc; CPU Time is accumulated process time.")
         }
         Focus::Memory => {
-            "Memory is resident set size (RSS), not macOS compressed or private app memory."
+            t("Memory is resident set size (RSS), not macOS compressed or private app memory.")
         }
-        Focus::Energy => {
-            "Energy Impact and App Nap have no portable Linux equivalent. % CPU shows actual activity, not watts."
-        }
+        Focus::Energy => t(
+            "Energy Impact and App Nap have no portable Linux equivalent. % CPU shows actual activity, not watts.",
+        ),
         Focus::Disk => {
-            "Per-process disk data is permission-limited /proc/PID/io; N/A means unavailable."
+            t("Per-process disk data is permission-limited /proc/PID/io; N/A means unavailable.")
         }
         Focus::Network => unreachable!(),
     };
@@ -890,10 +910,10 @@ pub(super) fn process_table(app: &mut TaskottoApp, ui: &mut egui::Ui, focus: Foc
                 ui.add_space(34.0);
                 ui.vertical_centered(|ui| {
                     ui.label(
-                        RichText::new("No processes match the current search or filter.")
+                        RichText::new(t("No processes match the current search or filter."))
                             .color(paint.on_table(pal.ink)),
                     );
-                    if ui.button("Clear search").clicked() {
+                    if ui.button(t("Clear search")).clicked() {
                         app.query.clear();
                     }
                 });
@@ -932,16 +952,16 @@ pub(super) fn process_table(app: &mut TaskottoApp, ui: &mut egui::Ui, focus: Foc
                                 app.mac_info_open = true;
                             }
                             response.context_menu(|ui| {
-                                if ui.button("Get Info").clicked() {
+                                if ui.button(t("Get Info")).clicked() {
                                     app.selected = Some((process.pid, process.start_ticks));
                                     app.mac_info_open = true;
                                     ui.close();
                                 }
                                 for (label, action) in [
-                                    ("Quit Process…", SignalAction::Terminate),
-                                    ("Force Quit…", SignalAction::ForceKill),
-                                    ("Pause Process…", SignalAction::Stop),
-                                    ("Resume Process…", SignalAction::Continue),
+                                    (t("Quit Process…"), SignalAction::Terminate),
+                                    (t("Force Quit…"), SignalAction::ForceKill),
+                                    (t("Pause Process…"), SignalAction::Stop),
+                                    (t("Resume Process…"), SignalAction::Continue),
                                 ] {
                                     if ui
                                         .add_enabled(
@@ -966,7 +986,7 @@ pub(super) fn process_table(app: &mut TaskottoApp, ui: &mut egui::Ui, focus: Foc
 pub(super) fn network_page(app: &TaskottoApp, ui: &mut egui::Ui) {
     let Some(snapshot) = &app.snapshot else {
         ui.spinner();
-        ui.label("Reading network activity…");
+        ui.label(t("Reading network activity…"));
         return;
     };
     let paint = ComponentPaint::from_settings(&app.settings);
@@ -975,8 +995,8 @@ pub(super) fn network_page(app: &TaskottoApp, ui: &mut egui::Ui) {
     let ink = if style.dark { style.text } else { pal.ink };
     let muted = if style.dark { style.text } else { pal.muted };
     egui::ScrollArea::vertical().show(ui, |ui| {
-        ui.label(RichText::new("Network Activity").size(17.0).strong().color(ink));
-        ui.label(RichText::new("Linux-wide non-loopback interfaces · true rate samples, not per-process networking").small().color(muted));
+        ui.label(RichText::new(t("Network Activity")).size(17.0).strong().color(ink));
+        ui.label(RichText::new(t("Linux-wide non-loopback interfaces · true rate samples, not per-process networking")).small().color(muted));
         ui.add_space(11.0);
         let max = super::super::graph_max(&app.history.received, &app.history.sent);
         sparkline(ui, &[(&app.history.received, pal.blue), (&app.history.sent, pal.orange)],
@@ -984,16 +1004,16 @@ pub(super) fn network_page(app: &TaskottoApp, ui: &mut egui::Ui) {
         ui.add_space(16.0);
         egui::Grid::new("mac-network-details").num_columns(2).spacing([32.0, 12.0]).show(ui, |ui| {
             for (label, value) in [
-                ("Data received/sec", format::rate(snapshot.rates.received_per_second)),
-                ("Data sent/sec", format::rate(snapshot.rates.sent_per_second)),
-                ("Sample history", app.history.received.len().to_string()),
-                ("Interfaces", "Aggregate, excluding loopback".to_owned()),
+                (t("Data received/sec"), format::rate(snapshot.rates.received_per_second)),
+                (t("Data sent/sec"), format::rate(snapshot.rates.sent_per_second)),
+                (t("Sample history"), app.history.received.len().to_string()),
+                (t("Interfaces"), t("Aggregate, excluding loopback").to_owned()),
             ] {
                 ui.label(RichText::new(label).color(muted)); ui.label(value); ui.end_row();
             }
         });
         ui.add_space(16.0);
-        ui.label(RichText::new("Taskotto does not attribute aggregate /proc/net/dev counters to individual PIDs. Virtual adapters may double-count traffic.").small().color(muted));
+        ui.label(RichText::new(t("Taskotto does not attribute aggregate /proc/net/dev counters to individual PIDs. Virtual adapters may double-count traffic.")).small().color(muted));
     });
 }
 
@@ -1003,7 +1023,7 @@ pub(super) fn info_dialog(app: &mut TaskottoApp, ctx: &egui::Context) {
     let pal = paint.mac();
     let ink = paint.on_table(pal.ink);
     let muted = paint.on_table(pal.muted);
-    egui::Window::new("Process Information")
+    egui::Window::new(t("Process Information"))
         .id(egui::Id::new("mac-process-information"))
         .anchor(Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .default_width(485.0)
@@ -1020,7 +1040,7 @@ pub(super) fn info_dialog(app: &mut TaskottoApp, ctx: &egui::Context) {
                 ui.visuals_mut().override_text_color = Some(ink);
             }
             let Some(process) = app.selected_process().cloned() else {
-                ui.label("The selected process has exited or is no longer available.");
+                ui.label(t("The selected process has exited or is no longer available."));
                 return;
             };
             ui.label(RichText::new(&process.name).size(20.0).strong().color(ink));
@@ -1038,37 +1058,37 @@ pub(super) fn info_dialog(app: &mut TaskottoApp, ctx: &egui::Context) {
                 .spacing([28.0, 9.0])
                 .show(ui, |ui| {
                     for (label, value) in [
-                        ("Process ID", process.pid.to_string()),
-                        ("Parent PID", process.parent_pid.to_string()),
+                        (t("Process ID"), process.pid.to_string()),
+                        (t("Parent PID"), process.parent_pid.to_string()),
                         (
-                            "User",
+                            t("User"),
                             app.users
                                 .get(&process.user_id)
                                 .cloned()
                                 .unwrap_or_else(|| process.user_id.to_string()),
                         ),
-                        ("Status", state_name(process.state).to_owned()),
+                        (t("Status"), state_name(process.state).to_owned()),
                         ("CPU", format!("{:.1}%", process.cpu_percent)),
-                        ("Nice (leader)", process.nice.to_string()),
-                        ("CPU affinity (leader)", process.cpus_allowed_list.clone().unwrap_or_else(|| "Unavailable".into())),
-                        ("Real Memory (RSS)", format::bytes(process.resident_bytes)),
-                        ("Virtual Memory", format::bytes(process.virtual_bytes)),
-                        ("Threads", process.threads.to_string()),
-                        ("Running Time", format::process_age(process.elapsed_seconds)),
+                        (t("Nice (leader)"), process.nice.to_string()),
+                        (t("CPU affinity (leader)"), process.cpus_allowed_list.clone().unwrap_or_else(|| t("Unavailable").into())),
+                        (t("Real Memory (RSS)"), format::bytes(process.resident_bytes)),
+                        (t("Virtual Memory"), format::bytes(process.virtual_bytes)),
+                        (t("Threads"), process.threads.to_string()),
+                        (t("Running Time"), format::process_age(process.elapsed_seconds)),
                         (
-                            "Read bytes",
+                            t("Read bytes"),
                             if process.io_accessible {
                                 format::bytes(process.read_bytes)
                             } else {
-                                "Unavailable".into()
+                                t("Unavailable").into()
                             },
                         ),
                         (
-                            "Written bytes",
+                            t("Written bytes"),
                             if process.io_accessible {
                                 format::bytes(process.written_bytes)
                             } else {
-                                "Unavailable".into()
+                                t("Unavailable").into()
                             },
                         ),
                     ] {
@@ -1081,14 +1101,14 @@ pub(super) fn info_dialog(app: &mut TaskottoApp, ctx: &egui::Context) {
                 snapshot.tree_summary(process.pid, process.start_ticks)
             }) {
                 ui.add_space(10.0);
-                ui.label(RichText::new("Observed process tree (Linux)").strong().color(ink));
-                ui.label(format!("{} processes · {:.1}% summed CPU · {} summed RSS", totals.process_count, totals.cpu_percent, format::bytes(totals.summed_rss_bytes)));
-                ui.label(RichText::new("Selected PID and visible descendants only. Summed RSS may overlap shared pages; not unique physical memory.").small().color(muted));
+                ui.label(RichText::new(t("Observed process tree (Linux)")).strong().color(ink));
+                ui.label(tf("{} processes · {}% summed CPU · {} summed RSS", &[&(totals.process_count), &format!("{:.1}", totals.cpu_percent), &(format::bytes(totals.summed_rss_bytes))]));
+                ui.label(RichText::new(t("Selected PID and visible descendants only. Summed RSS may overlap shared pages; not unique physical memory.")).small().color(muted));
             }
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 if ui
-                    .add_enabled(can_signal_process(&process), egui::Button::new("Quit…"))
+                    .add_enabled(can_signal_process(&process), egui::Button::new(t("Quit…")))
                     .clicked()
                 {
                     app.queue_action(SignalAction::Terminate);
@@ -1096,7 +1116,7 @@ pub(super) fn info_dialog(app: &mut TaskottoApp, ctx: &egui::Context) {
                 if ui
                     .add_enabled(
                         can_signal_process(&process),
-                        egui::Button::new("Force Quit…"),
+                        egui::Button::new(t("Force Quit…")),
                     )
                     .clicked()
                 {
@@ -1104,7 +1124,7 @@ pub(super) fn info_dialog(app: &mut TaskottoApp, ctx: &egui::Context) {
                 }
             });
             ui.label(
-                RichText::new("Linux signals require confirmation; no automatic elevation.")
+                RichText::new(t("Linux signals require confirmation; no automatic elevation."))
                     .small()
                     .color(pal.muted),
             );
@@ -1119,7 +1139,7 @@ mod tests {
     #[test]
     fn activity_monitor_has_five_historical_sections() {
         assert_eq!(
-            TABS.map(|(_, title, _)| title),
+            tabs().map(|(_, title, _)| title),
             ["CPU", "Memory", "Energy", "Disk", "Network"]
         );
     }

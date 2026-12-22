@@ -2,6 +2,7 @@
 //! system metrics and opt-in process-follow data. Process export includes PID
 //! identity by explicit choice; neither mode retains files automatically.
 use super::{History, ProcessFollow};
+use crate::i18n::t;
 use serde::Serialize;
 use std::{
     fmt::Write as _,
@@ -63,7 +64,7 @@ fn rows(history: &History, interval_ms: u64) -> io::Result<Export> {
     if count == 0 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "No session samples collected yet",
+            t("No session samples collected yet"),
         ));
     }
     if count > 120
@@ -81,7 +82,7 @@ fn rows(history: &History, interval_ms: u64) -> io::Result<Export> {
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "Session sampler history is not aligned",
+            t("Session sampler history is not aligned"),
         ));
     }
     let samples = (0..count)
@@ -155,7 +156,7 @@ pub(super) fn write_new(
     if !path.is_absolute() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Enter an absolute destination path",
+            t("Enter an absolute destination path"),
         ));
     }
     let export = rows(history, nominal_interval_ms)?;
@@ -165,7 +166,7 @@ pub(super) fn write_new(
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "Destination must end in .csv or .json",
+                t("Destination must end in .csv or .json"),
             ));
         }
     };
@@ -178,7 +179,7 @@ fn process_rows(follow: &ProcessFollow, interval_ms: u64) -> io::Result<ProcessE
     if count == 0 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Followed process has no samples yet",
+            t("Followed process has no samples yet"),
         ));
     }
     if count > ProcessFollow::LIMIT
@@ -187,7 +188,7 @@ fn process_rows(follow: &ProcessFollow, interval_ms: u64) -> io::Result<ProcessE
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "Process-follow history is not aligned",
+            t("Process-follow history is not aligned"),
         ));
     }
     let samples = (0..count)
@@ -216,7 +217,7 @@ pub(super) fn write_process_new(
     if !path.is_absolute() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Enter an absolute destination path",
+            t("Enter an absolute destination path"),
         ));
     }
     let export = process_rows(follow, interval_ms)?;
@@ -246,7 +247,7 @@ pub(super) fn write_process_new(
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "Destination must end in .csv or .json",
+                t("Destination must end in .csv or .json"),
             ));
         }
     };

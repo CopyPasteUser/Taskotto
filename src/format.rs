@@ -1,3 +1,5 @@
+use crate::i18n::t;
+
 pub fn bytes(value: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let mut number = value as f64;
@@ -39,17 +41,17 @@ pub fn process_age(seconds: f64) -> String {
 
 pub fn local_timestamp(seconds: u64) -> String {
     if seconds == 0 {
-        return "Unknown".to_string();
+        return t("Unknown").to_string();
     }
     let Ok(value) = libc::time_t::try_from(seconds) else {
-        return "Unknown".to_string();
+        return t("Unknown").to_string();
     };
     // SAFETY: libc::tm is an output-only C struct. localtime_r receives
     // valid pointers to stack-allocated values and writes the complete tm.
     let mut broken_down: libc::tm = unsafe { std::mem::zeroed() };
     let pointer = unsafe { libc::localtime_r(&value, &mut broken_down) };
     if pointer.is_null() {
-        return "Unknown".to_string();
+        return t("Unknown").to_string();
     }
     format!(
         "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",

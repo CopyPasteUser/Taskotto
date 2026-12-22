@@ -5,7 +5,7 @@ use egui::{Align2, FontId, Rect, StrokeKind};
 pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     if app.snapshot.is_none() {
         ui.spinner();
-        ui.label("Reading system performance…");
+        ui.label(t("Reading system performance…"));
         return;
     }
     if matches!(app.settings.theme, Theme::Windows98 | Theme::XpLuna) {
@@ -21,13 +21,13 @@ pub(super) fn page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
 pub(super) fn networking_page(app: &TaskottoApp, ui: &mut egui::Ui) {
     let Some(snapshot) = &app.snapshot else {
         ui.spinner();
-        ui.label("Reading network activity…");
+        ui.label(t("Reading network activity…"));
         return;
     };
     let paint = ComponentPaint::from_settings(&app.settings);
-    ui.label(RichText::new("Network activity").size(14.0).strong());
+    ui.label(RichText::new(t("Network activity")).size(14.0).strong());
     ui.add_space(8.0);
-    ui.label("All non-loopback interfaces · bytes per second");
+    ui.label(t("All non-loopback interfaces · bytes per second"));
     ui.add_space(4.0);
     let scale = graph_max(&app.history.received, &app.history.sent);
     let chart_height = ui.available_height().clamp(185.0, 340.0) * 0.67 * app.settings.chart_scale;
@@ -49,16 +49,16 @@ pub(super) fn networking_page(app: &TaskottoApp, ui: &mut egui::Ui) {
     );
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        ui.colored_label(Color32::from_rgb(27, 108, 34), "Receive");
+        ui.colored_label(Color32::from_rgb(27, 108, 34), t("Receive"));
         ui.label(format::rate(snapshot.rates.received_per_second));
         ui.add_space(16.0);
-        ui.colored_label(Color32::from_rgb(128, 105, 15), "Send");
+        ui.colored_label(Color32::from_rgb(128, 105, 15), t("Send"));
         ui.label(format::rate(snapshot.rates.sent_per_second));
         ui.add_space(16.0);
-        ui.label(format!("Graph scale: {}", format::rate(scale as u64)));
+        ui.label(tf("Graph scale: {}", &[&(format::rate(scale as u64))]));
     });
     ui.add_space(15.0);
-    ui.label(RichText::new("Connection status").size(12.0).strong());
+    ui.label(RichText::new(t("Connection status")).size(12.0).strong());
     egui::Frame::new()
         .fill(paint.table(Color32::WHITE))
         .stroke(Stroke::new(
@@ -73,13 +73,16 @@ pub(super) fn networking_page(app: &TaskottoApp, ui: &mut egui::Ui) {
                 .spacing([30.0, 8.0])
                 .show(ui, |ui| {
                     for (name, value) in [
-                        ("Monitored interfaces", "Non-loopback aggregate".to_owned()),
                         (
-                            "Data received",
+                            t("Monitored interfaces"),
+                            t("Non-loopback aggregate").to_owned(),
+                        ),
+                        (
+                            t("Data received"),
                             format::rate(snapshot.rates.received_per_second),
                         ),
-                        ("Data sent", format::rate(snapshot.rates.sent_per_second)),
-                        ("History samples", app.history.received.len().to_string()),
+                        (t("Data sent"), format::rate(snapshot.rates.sent_per_second)),
+                        (t("History samples"), app.history.received.len().to_string()),
                     ] {
                         ui.label(name);
                         ui.label(value);
@@ -88,13 +91,13 @@ pub(super) fn networking_page(app: &TaskottoApp, ui: &mut egui::Ui) {
                 });
         });
     ui.add_space(10.0);
-    ui.label(RichText::new("Virtual interfaces can double-count traffic. Link speed and connection state are not inferred from byte counters.").small().weak());
+    ui.label(RichText::new(t("Virtual interfaces can double-count traffic. Link speed and connection state are not inferred from byte counters.")).small().weak());
 }
 
 fn modern_performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let wide = ui.available_width() > 800.0;
     ui.add_space(4.0);
-    ui.heading(RichText::new("Performance").size(30.0));
+    ui.heading(RichText::new(t("Performance")).size(30.0));
     ui.add_space(6.0);
     egui::ScrollArea::vertical().show(ui, |ui| {
         if wide {
@@ -143,16 +146,19 @@ fn metric_data(
     match focus {
         PerformanceFocus::Cpu => (
             "CPU",
-            format!(
-                "{:.0}%  ·  {} cores",
-                snapshot.cpu_percent, snapshot.logical_cpus
+            tf(
+                "{}%  ·  {} cores",
+                &[
+                    &format!("{:.0}", snapshot.cpu_percent),
+                    &(snapshot.logical_cpus),
+                ],
             ),
             Color32::from_rgb(45, 145, 193),
             &app.history.cpu,
             100.0,
         ),
         PerformanceFocus::Memory => (
-            "Memory",
+            t("Memory"),
             format!(
                 "{} / {}",
                 format::bytes(snapshot.memory.used()),
@@ -163,15 +169,21 @@ fn metric_data(
             100.0,
         ),
         PerformanceFocus::Disk => (
-            "Disk",
-            format!("Read {}", format::rate(snapshot.rates.disk_read_per_second)),
+            t("Disk"),
+            tf(
+                "Read {}",
+                &[&(format::rate(snapshot.rates.disk_read_per_second))],
+            ),
             Color32::from_rgb(60, 152, 91),
             &app.history.disk_read,
             graph_max(&app.history.disk_read, &app.history.disk_write),
         ),
         PerformanceFocus::Network => (
-            "Network",
-            format!("Rx {}", format::rate(snapshot.rates.received_per_second)),
+            t("Network"),
+            tf(
+                "Rx {}",
+                &[&(format::rate(snapshot.rates.received_per_second))],
+            ),
             Color32::from_rgb(182, 117, 39),
             &app.history.received,
             graph_max(&app.history.received, &app.history.sent),
@@ -271,7 +283,7 @@ fn metric_tile(
     if response.clicked() {
         app.performance_focus = focus;
     }
-    response.on_hover_text("Show detailed live history");
+    response.on_hover_text(t("Show detailed live history"));
 }
 
 fn focused_chart(app: &TaskottoApp, ui: &mut egui::Ui) {
@@ -287,17 +299,17 @@ fn focused_chart(app: &TaskottoApp, ui: &mut egui::Ui) {
     });
     ui.add_space(4.0);
     let subtitle = match focus {
-        PerformanceFocus::Cpu => "CPU utilization · percentage over time",
-        PerformanceFocus::Memory => "Physical memory use · percentage over time",
-        PerformanceFocus::Disk => "Block device throughput · bytes per second",
-        PerformanceFocus::Network => "Received and transmitted throughput · bytes per second",
+        PerformanceFocus::Cpu => t("CPU utilization · percentage over time"),
+        PerformanceFocus::Memory => t("Physical memory use · percentage over time"),
+        PerformanceFocus::Disk => t("Block device throughput · bytes per second"),
+        PerformanceFocus::Network => t("Received and transmitted throughput · bytes per second"),
     };
     ui.label(RichText::new(subtitle).small().weak());
     ui.add_space(3.0);
     ui.horizontal(|ui| {
         ui.label(RichText::new("100%").size(10.0).weak());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(RichText::new("Live · rolling history").size(10.0).weak());
+            ui.label(RichText::new(t("Live · rolling history")).size(10.0).weak());
         });
     });
     let rect = graph_rect(
@@ -323,7 +335,7 @@ fn focused_chart(app: &TaskottoApp, ui: &mut egui::Ui) {
         plot_lines(ui, rect.shrink(2.0), &[(first, color)], scale, false);
     }
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Oldest sample").size(10.0).weak());
+        ui.label(RichText::new(t("Oldest sample")).size(10.0).weak());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(RichText::new("0").size(10.0).weak());
         });
@@ -332,15 +344,23 @@ fn focused_chart(app: &TaskottoApp, ui: &mut egui::Ui) {
     match focus {
         PerformanceFocus::Cpu => {
             ui.horizontal_wrapped(|ui| {
-                metric(ui, "Utilization", format!("{:.1}%", snapshot.cpu_percent));
-                metric(ui, "Logical processors", snapshot.logical_cpus.to_string());
-                metric(ui, "Processes", snapshot.processes.len().to_string());
-                metric(ui, "Up time", format::duration(snapshot.uptime_seconds));
+                metric(
+                    ui,
+                    t("Utilization"),
+                    format!("{:.1}%", snapshot.cpu_percent),
+                );
+                metric(
+                    ui,
+                    t("Logical processors"),
+                    snapshot.logical_cpus.to_string(),
+                );
+                metric(ui, t("Processes"), snapshot.processes.len().to_string());
+                metric(ui, t("Up time"), format::duration(snapshot.uptime_seconds));
             });
             ui.add_space(14.0);
             ui.separator();
             ui.label(
-                RichText::new("Logical processors · current load")
+                RichText::new(t("Logical processors · current load"))
                     .size(12.0)
                     .weak(),
             );
@@ -354,16 +374,16 @@ fn focused_chart(app: &TaskottoApp, ui: &mut egui::Ui) {
         }
         PerformanceFocus::Memory => {
             ui.horizontal_wrapped(|ui| {
-                metric(ui, "In use", format::bytes(snapshot.memory.used()));
-                metric(ui, "Available", format::bytes(snapshot.memory.available));
+                metric(ui, t("In use"), format::bytes(snapshot.memory.used()));
+                metric(ui, t("Available"), format::bytes(snapshot.memory.available));
                 metric(
                     ui,
-                    "Installed / visible",
+                    t("Installed / visible"),
                     format::bytes(snapshot.memory.total),
                 );
                 metric(
                     ui,
-                    "Swap",
+                    t("Swap"),
                     format!(
                         "{} / {}",
                         format::bytes(
@@ -381,29 +401,29 @@ fn focused_chart(app: &TaskottoApp, ui: &mut egui::Ui) {
             ui.horizontal_wrapped(|ui| {
                 metric(
                     ui,
-                    "Read speed",
+                    t("Read speed"),
                     format::rate(snapshot.rates.disk_read_per_second),
                 );
                 metric(
                     ui,
-                    "Write speed",
+                    t("Write speed"),
                     format::rate(snapshot.rates.disk_write_per_second),
                 );
-                metric(ui, "Scale", format::rate(scale as u64));
+                metric(ui, t("Scale"), format::rate(scale as u64));
             });
-            ui.label(RichText::new("Blue-green curves: read and write. Block-layer totals, not per-filesystem I/O.").small().weak());
+            ui.label(RichText::new(t("Blue-green curves: read and write. Block-layer totals, not per-filesystem I/O.")).small().weak());
         }
         PerformanceFocus::Network => {
             ui.horizontal_wrapped(|ui| {
                 metric(
                     ui,
-                    "Receive",
+                    t("Receive"),
                     format::rate(snapshot.rates.received_per_second),
                 );
-                metric(ui, "Send", format::rate(snapshot.rates.sent_per_second));
-                metric(ui, "Scale", format::rate(scale as u64));
+                metric(ui, t("Send"), format::rate(snapshot.rates.sent_per_second));
+                metric(ui, t("Scale"), format::rate(scale as u64));
             });
-            ui.label(RichText::new("Blue-green curves: receive and send. Virtual interfaces can double-count traffic.").small().weak());
+            ui.label(RichText::new(t("Blue-green curves: receive and send. Virtual interfaces can double-count traffic.")).small().weak());
         }
     }
 }
@@ -423,7 +443,7 @@ fn xp_performance(app: &TaskottoApp, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().show(ui, |ui| {
         xp_graph(
             ui,
-            "CPU Usage",
+            t("CPU Usage"),
             snapshot.cpu_percent,
             &app.history.cpu,
             100.0,
@@ -432,7 +452,7 @@ fn xp_performance(app: &TaskottoApp, ui: &mut egui::Ui) {
         ui.add_space(11.0);
         xp_graph(
             ui,
-            "PF Usage (RAM)",
+            t("PF Usage (RAM)"),
             snapshot.memory.used_fraction() * 100.0,
             &app.history.memory,
             100.0,
@@ -441,11 +461,11 @@ fn xp_performance(app: &TaskottoApp, ui: &mut egui::Ui) {
         ui.add_space(17.0);
         let groups = [
             (
-                "Totals",
+                t("Totals"),
                 [
-                    ("Processes", snapshot.processes.len().to_string()),
+                    (t("Processes"), snapshot.processes.len().to_string()),
                     (
-                        "Threads",
+                        t("Threads"),
                         snapshot
                             .processes
                             .iter()
@@ -453,24 +473,30 @@ fn xp_performance(app: &TaskottoApp, ui: &mut egui::Ui) {
                             .sum::<u64>()
                             .to_string(),
                     ),
-                    ("Up time", format::duration(snapshot.uptime_seconds)),
+                    (t("Up time"), format::duration(snapshot.uptime_seconds)),
                 ],
             ),
             (
-                "Physical Memory (K)",
+                t("Physical Memory (K)"),
                 [
-                    ("Total", (snapshot.memory.total / 1024).to_string()),
-                    ("Available", (snapshot.memory.available / 1024).to_string()),
-                    ("In use", (snapshot.memory.used() / 1024).to_string()),
-                ],
-            ),
-            (
-                "Swap (K)",
-                [
-                    ("Total", (snapshot.memory.swap_total / 1024).to_string()),
-                    ("Available", (snapshot.memory.swap_free / 1024).to_string()),
+                    (t("Total"), (snapshot.memory.total / 1024).to_string()),
                     (
-                        "In use",
+                        t("Available"),
+                        (snapshot.memory.available / 1024).to_string(),
+                    ),
+                    (t("In use"), (snapshot.memory.used() / 1024).to_string()),
+                ],
+            ),
+            (
+                t("Swap (K)"),
+                [
+                    (t("Total"), (snapshot.memory.swap_total / 1024).to_string()),
+                    (
+                        t("Available"),
+                        (snapshot.memory.swap_free / 1024).to_string(),
+                    ),
+                    (
+                        t("In use"),
                         (snapshot
                             .memory
                             .swap_total
@@ -558,7 +584,7 @@ fn xp_graph(
         });
         ui.vertical(|ui| {
             ui.label(
-                RichText::new(format!("{title} History"))
+                RichText::new(tf("{} History", &[&(title)]))
                     .size(12.0)
                     .strong(),
             );

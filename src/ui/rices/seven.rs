@@ -14,14 +14,16 @@ const BLACK: Color32 = Color32::from_rgb(2, 13, 4);
 const GREEN: Color32 = Color32::from_rgb(61, 237, 78);
 const BLUE: Color32 = Color32::from_rgb(64, 182, 246);
 
-const TABS: [(Page, &str); 6] = [
-    (Page::Applications, "Applications"),
-    (Page::Processes, "Processes"),
-    (Page::Services, "Services"),
-    (Page::Performance, "Performance"),
-    (Page::Networking, "Networking"),
-    (Page::Users, "Users"),
-];
+fn tabs() -> [(Page, &'static str); 6] {
+    [
+        (Page::Applications, t("Applications")),
+        (Page::Processes, t("Processes")),
+        (Page::Services, t("Services")),
+        (Page::Performance, t("Performance")),
+        (Page::Networking, t("Networking")),
+        (Page::Users, t("Users")),
+    ]
+}
 
 pub(super) fn topbar(app: &mut TaskottoApp, ctx: &egui::Context) {
     // The Aero window frame is compositor-owned; retain only the real menu.
@@ -40,7 +42,7 @@ pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let width = (ui.available_width() / 6.0 - 2.0).clamp(66.0, 115.0);
-                for (page, title) in TABS {
+                for (page, title) in tabs() {
                     let selected =
                         app.page == page || (page == Page::Processes && app.page == Page::Details);
                     let response = ui.add_sized(
@@ -99,17 +101,17 @@ pub(super) fn statusbar(app: &TaskottoApp, ctx: &egui::Context) {
             );
             if let Some(s) = &app.snapshot {
                 ui.horizontal(|ui| {
-                    ui.label(format!("Processes: {}", s.processes.len()));
+                    ui.label(tf("Processes: {}", &[&(s.processes.len())]));
                     ui.separator();
-                    ui.label(format!("CPU Usage: {:.0}%", s.cpu_percent));
+                    ui.label(tf("CPU Usage: {}%", &[&format!("{:.0}", s.cpu_percent)]));
                     ui.separator();
-                    ui.label(format!(
-                        "Physical Memory: {:.0}%",
-                        s.memory.used_fraction() * 100.0
+                    ui.label(tf(
+                        "Physical Memory: {}%",
+                        &[&format!("{:.0}", s.memory.used_fraction() * 100.0)],
                     ));
                 });
             } else {
-                ui.label("Reading live Linux system status…");
+                ui.label(t("Reading live Linux system status…"));
             }
         });
 }
@@ -128,13 +130,13 @@ enum ReportColumn {
 impl ReportColumn {
     fn title(self) -> &'static str {
         match self {
-            Self::Name => "Image Name",
-            Self::User => "User Name",
+            Self::Name => t("Image Name"),
+            Self::User => t("User Name"),
             Self::Cpu => "CPU",
-            Self::Memory => "Memory (Working Set)",
-            Self::Description => "Description",
+            Self::Memory => t("Memory (Working Set)"),
+            Self::Description => t("Description"),
             Self::Pid => "PID",
-            Self::Io => "I/O rate",
+            Self::Io => t("I/O rate"),
         }
     }
     fn sort(self) -> Option<SortBy> {
@@ -256,7 +258,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let paint = ComponentPaint::from_settings(&app.settings);
     if app.snapshot.is_none() {
         ui.spinner();
-        ui.label("Reading Linux processes…");
+        ui.label(t("Reading Linux processes…"));
         return;
     }
     let footer = 59.0;
@@ -279,7 +281,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                     column.title().to_owned()
                 };
                 if header_cell(ui, &title, width, paint)
-                    .on_hover_text("Click to sort")
+                    .on_hover_text(t("Click to sort"))
                     .clicked()
                     && let Some(sort) = column.sort()
                 {
@@ -295,8 +297,8 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         });
         if rows.is_empty() {
             ui.add_space(20.0);
-            ui.colored_label(paint.on_table(INK), "No matching Linux processes.");
-            if ui.button("Clear filter").clicked() {
+            ui.colored_label(paint.on_table(INK), t("No matching Linux processes."));
+            if ui.button(t("Clear filter")).clicked() {
                 app.query.clear();
             }
             return;
@@ -358,7 +360,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                             app.page = Page::Details;
                         }
                         response.context_menu(|ui| {
-                            if ui.button("Properties…").clicked() {
+                            if ui.button(t("Properties…")).clicked() {
                                 app.selected = Some((p.pid, p.start_ticks));
                                 app.page = Page::Details;
                                 ui.close();
@@ -366,7 +368,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                             if ui
                                 .add_enabled(
                                     can_signal_process(p),
-                                    egui::Button::new("End Process…"),
+                                    egui::Button::new(t("End Process…")),
                                 )
                                 .clicked()
                             {
@@ -375,9 +377,9 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                                 ui.close();
                             }
                             for (label, signal) in [
-                                ("Suspend…", SignalAction::Stop),
-                                ("Resume…", SignalAction::Continue),
-                                ("Force end process…", SignalAction::ForceKill),
+                                (t("Suspend…"), SignalAction::Stop),
+                                (t("Resume…"), SignalAction::Continue),
+                                (t("Force end process…"), SignalAction::ForceKill),
                             ] {
                                 if ui
                                     .add_enabled(can_signal_process(p), egui::Button::new(label))
@@ -397,7 +399,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         let mut all = !app.settings.only_my_processes;
         if ui
-            .checkbox(&mut all, "Show processes from all users")
+            .checkbox(&mut all, t("Show processes from all users"))
             .changed()
         {
             app.settings.only_my_processes = !all;
@@ -407,7 +409,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             if ui
                 .add_enabled(
                     app.selected_process().is_some_and(can_signal_process),
-                    egui::Button::new("End Process"),
+                    egui::Button::new(t("End Process")),
                 )
                 .clicked()
             {
@@ -415,7 +417,7 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             }
         });
     });
-    ui.label(RichText::new("Description shows the Linux command line; memory is RSS (not Windows private working set).").size(10.0).weak());
+    ui.label(RichText::new(t("Description shows the Linux command line; memory is RSS (not Windows private working set).")).size(10.0).weak());
 }
 
 fn find_strip(app: &mut TaskottoApp, ui: &mut egui::Ui) {
@@ -423,13 +425,13 @@ fn find_strip(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let search = ui.add_sized(
                 [ui.available_width().min(320.0), 23.0],
-                egui::TextEdit::singleline(&mut app.query).hint_text("Find a process (Ctrl+F)"),
+                egui::TextEdit::singleline(&mut app.query).hint_text(t("Find a process (Ctrl+F)")),
             );
             if app.focus_search {
                 search.request_focus();
                 app.focus_search = false;
             }
-            if ui.small_button("Clear").clicked() {
+            if ui.small_button(t("Clear")).clicked() {
                 app.query.clear();
             }
         });
@@ -460,7 +462,7 @@ fn report_frame(
 pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     if app.snapshot.is_none() {
         ui.spinner();
-        ui.label("Reading current-user processes…");
+        ui.label(t("Reading current-user processes…"));
         return;
     }
     let rows: Vec<_> = app
@@ -476,13 +478,13 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         let status_width = report_width * 0.28;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            header_cell(ui, "Task", task_width, paint);
-            header_cell(ui, "Status", status_width, paint);
+            header_cell(ui, t("Task"), task_width, paint);
+            header_cell(ui, t("Status"), status_width, paint);
         });
         if rows.is_empty() {
             ui.colored_label(
                 paint.on_table(INK),
-                "No current-user Linux processes match this view.",
+                t("No current-user Linux processes match this view."),
             );
         }
         egui::ScrollArea::vertical()
@@ -517,16 +519,16 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     });
     ui.add_space(6.0);
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if ui.button("New Task…").clicked() {
+        if ui.button(t("New Task…")).clicked() {
             app.new_task.open = true;
             app.new_task.error = None;
         }
-        ui.add_enabled(false, egui::Button::new("Switch To"))
-            .on_disabled_hover_text("Window activation requires compositor-specific support.");
+        ui.add_enabled(false, egui::Button::new(t("Switch To")))
+            .on_disabled_hover_text(t("Window activation requires compositor-specific support."));
         if ui
             .add_enabled(
                 app.selected_process().is_some_and(can_signal_process),
-                egui::Button::new("End Task"),
+                egui::Button::new(t("End Task")),
             )
             .clicked()
         {
@@ -534,9 +536,11 @@ pub(super) fn applications(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         }
     });
     ui.label(
-        RichText::new("Current-user Linux processes, not a Wayland/X11 graphical window list.")
-            .size(10.0)
-            .weak(),
+        RichText::new(t(
+            "Current-user Linux processes, not a Wayland/X11 graphical window list.",
+        ))
+        .size(10.0)
+        .weak(),
     );
 }
 
@@ -586,21 +590,21 @@ fn history_plot(
 pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let Some(snapshot) = &app.snapshot else {
         ui.spinner();
-        ui.label("Reading system performance…");
+        ui.label(t("Reading system performance…"));
         return;
     };
     let paint = ComponentPaint::from_settings(&app.settings);
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.horizontal_top(|ui| {
-            ui.vertical(|ui| usage_meter(ui, "CPU Usage", snapshot.cpu_percent, GREEN, 135.0 * app.settings.chart_scale));
+            ui.vertical(|ui| usage_meter(ui, t("CPU Usage"), snapshot.cpu_percent, GREEN, 135.0 * app.settings.chart_scale));
             ui.add_space(10.0);
             ui.vertical(|ui| {
                 let visible = if ui.available_width() < 750.0 { 2 } else { 4 };
                 let cores = app.history.cores.len().min(visible);
                 if cores == 0 {
-                    history_plot(ui, "CPU Usage History", &[(&app.history.cpu, GREEN)], 100.0, 135.0 * app.settings.chart_scale);
+                    history_plot(ui, t("CPU Usage History"), &[(&app.history.cpu, GREEN)], 100.0, 135.0 * app.settings.chart_scale);
                 } else {
-                    ui.label(RichText::new("CPU Usage History").size(12.0).strong());
+                    ui.label(RichText::new(t("CPU Usage History")).size(12.0).strong());
                     ui.columns(cores, |columns| {
                         for (index, column) in columns.iter_mut().enumerate() {
                             let rect = performance::graph_rect(column, 135.0 * app.settings.chart_scale, BLACK, GRID);
@@ -608,37 +612,37 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                         }
                     });
                     if app.history.cores.len() > cores {
-                        ui.label(RichText::new(format!("First {cores} of {} logical CPU histories", app.history.cores.len())).size(10.0).weak());
+                        ui.label(RichText::new(tf("First {} of {} logical CPU histories", &[&(cores), &(app.history.cores.len())])).size(10.0).weak());
                     }
                 }
             });
         });
         ui.add_space(13.0);
         ui.horizontal_top(|ui| {
-            ui.vertical(|ui| usage_meter(ui, "Memory", snapshot.memory.used_fraction() * 100.0, BLUE, 129.0 * app.settings.chart_scale));
+            ui.vertical(|ui| usage_meter(ui, t("Memory"), snapshot.memory.used_fraction() * 100.0, BLUE, 129.0 * app.settings.chart_scale));
             ui.add_space(10.0);
-            ui.vertical(|ui| history_plot(ui, "Physical Memory Usage History", &[(&app.history.memory, BLUE)], 100.0, 129.0 * app.settings.chart_scale));
+            ui.vertical(|ui| history_plot(ui, t("Physical Memory Usage History"), &[(&app.history.memory, BLUE)], 100.0, 129.0 * app.settings.chart_scale));
         });
         ui.add_space(18.0);
         ui.columns(3, |columns| {
-            stats_box(&mut columns[0], "Physical Memory (MB)", &[
-                ("Total", (snapshot.memory.total / 1_048_576).to_string()),
-                ("Available", (snapshot.memory.available / 1_048_576).to_string()),
-                ("In Use", (snapshot.memory.used() / 1_048_576).to_string()),
+            stats_box(&mut columns[0], t("Physical Memory (MB)"), &[
+                (t("Total"), (snapshot.memory.total / 1_048_576).to_string()),
+                (t("Available"), (snapshot.memory.available / 1_048_576).to_string()),
+                (t("In Use"), (snapshot.memory.used() / 1_048_576).to_string()),
             ], paint);
-            stats_box(&mut columns[1], "System", &[
-                ("Processes", snapshot.processes.len().to_string()),
-                ("Threads", snapshot.processes.iter().map(|p| p.threads as u64).sum::<u64>().to_string()),
-                ("Up Time", format::duration(snapshot.uptime_seconds)),
+            stats_box(&mut columns[1], t("System"), &[
+                (t("Processes"), snapshot.processes.len().to_string()),
+                (t("Threads"), snapshot.processes.iter().map(|p| p.threads as u64).sum::<u64>().to_string()),
+                (t("Up Time"), format::duration(snapshot.uptime_seconds)),
             ], paint);
-            stats_box(&mut columns[2], "Swap (MB)", &[
-                ("Total", (snapshot.memory.swap_total / 1_048_576).to_string()),
-                ("Available", (snapshot.memory.swap_free / 1_048_576).to_string()),
-                ("In Use", ((snapshot.memory.swap_total - snapshot.memory.swap_free) / 1_048_576).to_string()),
+            stats_box(&mut columns[2], t("Swap (MB)"), &[
+                (t("Total"), (snapshot.memory.swap_total / 1_048_576).to_string()),
+                (t("Available"), (snapshot.memory.swap_free / 1_048_576).to_string()),
+                (t("In Use"), ((snapshot.memory.swap_total - snapshot.memory.swap_free) / 1_048_576).to_string()),
             ], paint);
         });
         ui.add_space(9.0);
-        ui.label(RichText::new("Performance data from Linux /proc. Memory uses available-page accounting; no Windows commit/kernel counters are invented.").small().weak());
+        ui.label(RichText::new(t("Performance data from Linux /proc. Memory uses available-page accounting; no Windows commit/kernel counters are invented.")).small().weak());
     });
 }
 
@@ -667,11 +671,11 @@ fn stats_box(ui: &mut egui::Ui, name: &str, items: &[(&str, String)], paint: Com
 pub(super) fn networking(app: &TaskottoApp, ui: &mut egui::Ui) {
     let Some(s) = &app.snapshot else {
         ui.spinner();
-        ui.label("Reading network rates…");
+        ui.label(t("Reading network rates…"));
         return;
     };
     ui.label(
-        RichText::new("Network Utilization History")
+        RichText::new(t("Network Utilization History"))
             .size(13.0)
             .strong(),
     );
@@ -695,10 +699,10 @@ pub(super) fn networking(app: &TaskottoApp, ui: &mut egui::Ui) {
         .spacing([25.0, 7.0])
         .show(ui, |ui| {
             for (label, value) in [
-                ("Receive", format::rate(s.rates.received_per_second)),
-                ("Send", format::rate(s.rates.sent_per_second)),
-                ("Graph scale", format::rate(scale as u64)),
-                ("Source", "Non-loopback interfaces (aggregate)".into()),
+                (t("Receive"), format::rate(s.rates.received_per_second)),
+                (t("Send"), format::rate(s.rates.sent_per_second)),
+                (t("Graph scale"), format::rate(scale as u64)),
+                (t("Source"), t("Non-loopback interfaces (aggregate)").into()),
             ] {
                 ui.label(RichText::new(label).strong());
                 ui.label(value);
@@ -706,13 +710,13 @@ pub(super) fn networking(app: &TaskottoApp, ui: &mut egui::Ui) {
             }
         });
     ui.add_space(9.0);
-    ui.label(RichText::new("Bytes/second, not an invented link utilization %. Virtual interfaces may double-count traffic.").small().weak());
+    ui.label(RichText::new(t("Bytes/second, not an invented link utilization %. Virtual interfaces may double-count traffic.")).small().weak());
 }
 
 pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     if app.snapshot.is_none() {
         ui.spinner();
-        ui.label("Reading Linux users…");
+        ui.label(t("Reading Linux users…"));
         return;
     }
     let mut groups: BTreeMap<u32, (usize, f32, u64)> = BTreeMap::new();
@@ -732,7 +736,7 @@ pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 .num_columns(4)
                 .spacing([20.0, 7.0])
                 .show(ui, |ui| {
-                    for heading in ["User Name", "Processes", "CPU", "Memory (RSS)"] {
+                    for heading in [t("User Name"), t("Processes"), "CPU", t("Memory (RSS)")] {
                         ui.label(RichText::new(heading).strong());
                     }
                     ui.end_row();
@@ -752,14 +756,18 @@ pub(super) fn users(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         },
     );
     ui.add_space(5.0);
-    ui.label(RichText::new("Linux process owners (UIDs), not verified Windows-style desktop login sessions. RSS can include shared pages.").size(10.0).weak());
+    ui.label(RichText::new(t("Linux process owners (UIDs), not verified Windows-style desktop login sessions. RSS can include shared pages.")).size(10.0).weak());
 }
 
 pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("User services · systemd").size(11.0).weak());
+        ui.label(
+            RichText::new(t("User services · systemd"))
+                .size(11.0)
+                .weak(),
+        );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("Refresh").clicked() {
+            if ui.small_button(t("Refresh")).clicked() {
                 app.system_pages.services = None;
                 app.system_pages.services_loading = None;
             }
@@ -774,16 +782,19 @@ pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         |ui| {
             let Some(result) = &app.system_pages.services else {
                 ui.spinner();
-                ui.label("Reading systemd user service units…");
+                ui.label(t("Reading systemd user service units…"));
                 return;
             };
             let Ok(entries) = result else {
-                ui.colored_label(Color32::from_rgb(155, 66, 26), "systemd --user unavailable");
+                ui.colored_label(
+                    Color32::from_rgb(155, 66, 26),
+                    t("systemd --user unavailable"),
+                );
                 ui.add(egui::Label::new(result.as_ref().unwrap_err()).wrap());
                 return;
             };
             if entries.is_empty() {
-                ui.label("No user service units loaded.");
+                ui.label(t("No user service units loaded."));
                 return;
             }
             egui::ScrollArea::both().show(ui, |ui| {
@@ -792,7 +803,7 @@ pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                     .num_columns(4)
                     .spacing([22.0, 7.0])
                     .show(ui, |ui| {
-                        for title in ["Name", "Status", "Unit state", "Description"] {
+                        for title in [t("Name"), t("Status"), t("Unit state"), t("Description")] {
                             ui.label(RichText::new(title).strong());
                         }
                         ui.end_row();
@@ -808,7 +819,7 @@ pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         },
     );
     ui.add_space(5.0);
-    ui.label(RichText::new("Read-only Linux user units; no invented Windows service PID, group or service-control privileges.").size(10.0).weak());
+    ui.label(RichText::new(t("Read-only Linux user units; no invented Windows service PID, group or service-control privileges.")).size(10.0).weak());
 }
 
 pub(super) fn properties_dialog(app: &mut TaskottoApp, ctx: &egui::Context) {
@@ -816,7 +827,7 @@ pub(super) fn properties_dialog(app: &mut TaskottoApp, ctx: &egui::Context) {
     // The existing Linux inspector and PID-safe actions live in this dialog.
     let paint = ComponentPaint::from_settings(&app.settings);
     let mut open = true;
-    egui::Window::new("Process Properties")
+    egui::Window::new(t("Process Properties"))
         .id(egui::Id::new("seven-process-properties"))
         .open(&mut open)
         .anchor(Align2::CENTER_CENTER, egui::Vec2::ZERO)
@@ -846,7 +857,7 @@ mod tests {
     #[test]
     fn seven_has_historical_six_tabs_in_order() {
         assert_eq!(
-            TABS.map(|(_, label)| label),
+            tabs().map(|(_, label)| label),
             [
                 "Applications",
                 "Processes",

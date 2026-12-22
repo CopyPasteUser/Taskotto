@@ -2,6 +2,7 @@
 //! regular monitor sampler: smaps_rollup walks process memory maps and can
 //! be expensive or denied by procfs permissions.
 use super::{Process, Snapshot, start_ticks};
+use crate::i18n::{t, tf};
 use std::{
     collections::{HashMap, HashSet},
     fs, io,
@@ -25,7 +26,7 @@ impl TreePss {
 pub(crate) fn inspect_tree(snapshot: &Snapshot, root: (i32, u64)) -> Result<TreePss, String> {
     let by_pid: HashMap<i32, &Process> = snapshot.processes.iter().map(|p| (p.pid, p)).collect();
     if by_pid.get(&root.0).is_none_or(|p| p.start_ticks != root.1) {
-        return Err("Selected process identity is absent from the sampled tree".into());
+        return Err(t("Selected process identity is absent from the sampled tree").into());
     }
     let mut children: HashMap<i32, Vec<i32>> = HashMap::new();
     for p in &snapshot.processes {
@@ -43,8 +44,9 @@ pub(crate) fn inspect_tree(snapshot: &Snapshot, root: (i32, u64)) -> Result<Tree
         if let Some(process) = by_pid.get(&pid) {
             ids.push((process.pid, process.start_ticks));
             if ids.len() > MAX_PROCESSES {
-                return Err(format!(
-                    "Tree is larger than the {MAX_PROCESSES}-process inspection limit"
+                return Err(tf(
+                    "Tree is larger than the {}-process inspection limit",
+                    &[&MAX_PROCESSES],
                 ));
             }
             if let Some(next) = children.get(&pid) {
@@ -73,7 +75,7 @@ fn read_verified_process_pss(pid: i32, original_start_ticks: u64) -> io::Result<
     if start_ticks(pid)? != original_start_ticks {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
-            "PID identity changed",
+            t("PID identity changed"),
         ));
     }
     let text = fs::read_to_string(format!("/proc/{pid}/smaps_rollup"))?;
@@ -86,7 +88,7 @@ fn read_verified_process_pss(pid: i32, original_start_ticks: u64) -> io::Result<
     if start_ticks(pid)? != original_start_ticks {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
-            "PID identity changed",
+            t("PID identity changed"),
         ));
     }
     Ok(pss)

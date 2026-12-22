@@ -49,51 +49,54 @@ pub(super) fn menus(app: &mut TaskottoApp, ui: &mut egui::Ui, ctx: &egui::Contex
             name.to_owned()
         }
     };
-    ui.menu_button(title("File"), |ui| {
-        if ui.button("New Task (Run…)").clicked() {
+    ui.menu_button(title(t("File")), |ui| {
+        if ui.button(t("New Task (Run…)")).clicked() {
             app.new_task.open = true;
             app.new_task.error = None;
             ui.close();
         }
         ui.separator();
-        if ui.button("Refresh now   F5").clicked() {
+        if ui.button(t("Refresh now   F5")).clicked() {
             let _ = app.worker.commands.send(Command::Refresh);
             ui.close();
         }
         ui.separator();
-        if ui.button("Close Taskotto").clicked() {
+        if ui.button(t("Close Taskotto")).clicked() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             ui.close();
         }
     });
-    ui.menu_button(title("Options"), |ui| {
+    ui.menu_button(title(t("Options")), |ui| {
         let mut all_users = !app.settings.only_my_processes;
         if ui
-            .checkbox(&mut all_users, "Show processes from all users")
+            .checkbox(&mut all_users, t("Show processes from all users"))
             .changed()
         {
             app.settings.only_my_processes = !all_users;
             app.save_preferences(ctx);
         }
         if ui
-            .checkbox(&mut app.settings.show_kernel_threads, "Show kernel threads")
+            .checkbox(
+                &mut app.settings.show_kernel_threads,
+                t("Show kernel threads"),
+            )
             .changed()
         {
             app.save_preferences(ctx);
         }
-        ui.menu_button("Update speed", |ui| {
+        ui.menu_button(t("Update speed"), |ui| {
             if app.settings.low_overhead {
                 ui.label(
-                    RichText::new("Low-overhead active: minimum 3 s actual interval")
+                    RichText::new(t("Low-overhead active: minimum 3 s actual interval"))
                         .small()
                         .weak(),
                 );
             }
             for (ms, label) in [
-                (500, "High (0.5 s)"),
-                (1_500, "Normal (1.5 s)"),
-                (5_000, "Low (5 s)"),
-                (10_000, "Very low (10 s)"),
+                (500, t("High (0.5 s)")),
+                (1_500, t("Normal (1.5 s)")),
+                (5_000, t("Low (5 s)")),
+                (10_000, t("Very low (10 s)")),
             ] {
                 if ui
                     .selectable_label(app.settings.refresh_ms == ms, label)
@@ -106,42 +109,42 @@ pub(super) fn menus(app: &mut TaskottoApp, ui: &mut egui::Ui, ctx: &egui::Contex
             }
         });
     });
-    ui.menu_button(title("View"), |ui| {
-        if ui.button("Find processes…    Ctrl+F").clicked() {
+    ui.menu_button(title(t("View")), |ui| {
+        if ui.button(t("Find processes…    Ctrl+F")).clicked() {
             app.page = Page::Processes;
             app.focus_search = true;
             ui.close();
         }
         ui.separator();
         if ui
-            .checkbox(&mut app.settings.tree_view, "Process tree")
+            .checkbox(&mut app.settings.tree_view, t("Process tree"))
             .changed()
         {
             app.save_preferences(ctx);
         }
         if ui
-            .checkbox(&mut app.settings.show_io_column, "I/O column")
+            .checkbox(&mut app.settings.show_io_column, t("I/O column"))
             .changed()
         {
             app.save_preferences(ctx);
         }
         if ui
-            .checkbox(&mut app.settings.show_user_column, "User column")
+            .checkbox(&mut app.settings.show_user_column, t("User column"))
             .changed()
         {
             app.save_preferences(ctx);
         }
         ui.separator();
-        if ui.button("Customize appearance…").clicked() {
+        if ui.button(t("Customize appearance…")).clicked() {
             app.page = Page::Preferences;
             ui.close();
         }
     });
-    ui.menu_button(title("Help"), |ui| {
-        if ui.button("About Taskotto").clicked() {
-            app.notification = Some(format!(
+    ui.menu_button(title(t("Help")), |ui| {
+        if ui.button(t("About Taskotto")).clicked() {
+            app.notification = Some(tf(
                 "Taskotto {} · Linux task manager · built with Rust",
-                env!("CARGO_PKG_VERSION")
+                &[&(env!("CARGO_PKG_VERSION"))],
             ));
             ui.close();
         }
@@ -172,21 +175,21 @@ pub(super) fn navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
                 ui.spacing_mut().item_spacing.x = if xp { 2.0 } else { 0.0 };
                 let tabs: &[(Page, &str)] = if xp {
                     &[
-                        (Page::Applications, "Applications"),
-                        (Page::Processes, "Processes"),
-                        (Page::Performance, "Performance"),
-                        (Page::Networking, "Networking"),
-                        (Page::Users, "Users"),
+                        (Page::Applications, t("Applications")),
+                        (Page::Processes, t("Processes")),
+                        (Page::Performance, t("Performance")),
+                        (Page::Networking, t("Networking")),
+                        (Page::Users, t("Users")),
                     ]
                 } else {
                     &[
-                        (Page::Processes, "Processes"),
-                        (Page::Performance, "Performance"),
-                        (Page::AppHistory, "App history"),
-                        (Page::Startup, "Startup"),
-                        (Page::Users, "Users"),
-                        (Page::Details, "Details"),
-                        (Page::Services, "Services"),
+                        (Page::Processes, t("Processes")),
+                        (Page::Performance, t("Performance")),
+                        (Page::AppHistory, t("App history")),
+                        (Page::Startup, t("Startup")),
+                        (Page::Users, t("Users")),
+                        (Page::Details, t("Details")),
+                        (Page::Services, t("Services")),
                     ]
                 };
                 // Keep the seven Windows 10 tabs on one line down to the
@@ -315,13 +318,13 @@ pub(super) fn vertical_navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
             );
             ui.add_space(10.0);
             for (page, title) in [
-                (Page::Processes, "Processes"),
-                (Page::Performance, "Performance"),
-                (Page::AppHistory, "App history"),
-                (Page::Startup, "Startup"),
-                (Page::Users, "Users"),
-                (Page::Details, "Details"),
-                (Page::Services, "Services"),
+                (Page::Processes, t("Processes")),
+                (Page::Performance, t("Performance")),
+                (Page::AppHistory, t("App history")),
+                (Page::Startup, t("Startup")),
+                (Page::Users, t("Users")),
+                (Page::Details, t("Details")),
+                (Page::Services, t("Services")),
             ] {
                 let selected = app.page == page;
                 let (rect, response) =
@@ -378,13 +381,13 @@ pub(super) fn vertical_navigation(app: &mut TaskottoApp, ctx: &egui::Context) {
             if ui
                 .add_sized(
                     [ui.available_width(), 32.0],
-                    egui::Button::new("Taskotto Settings"),
+                    egui::Button::new(t("Taskotto Settings")),
                 )
                 .clicked()
             {
                 app.page = Page::Preferences;
             }
-            ui.label(RichText::new("Custom vertical layout").size(10.0).weak());
+            ui.label(RichText::new(t("Custom vertical layout")).size(10.0).weak());
         });
 }
 
@@ -426,29 +429,29 @@ pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
             );
             ui.horizontal(|ui| {
                 if xp {
-                    ui.label(format!("Processes: {count}"));
+                    ui.label(tf("Processes: {}", &[&(count)]));
                     ui.separator();
-                    ui.label(format!("CPU Usage: {cpu:.0}%"));
+                    ui.label(tf("CPU Usage: {}%", &[&format!("{:.0}", cpu)]));
                     ui.separator();
                     // XP reports committed memory (RAM plus swap in use) against the limit.
                     match app.snapshot.as_ref().map(|s| &s.memory) {
                         Some(m) => {
                             let used = m.used() + m.swap_total.saturating_sub(m.swap_free);
                             let limit = m.total + m.swap_total;
-                            ui.label(format!(
+                            ui.label(tf(
                                 "Commit Charge: {}K / {}K",
-                                used / 1024,
-                                limit / 1024
+                                &[&(used / 1024), &(limit / 1024)],
                             ));
                         }
                         None => {
-                            ui.label(format!("Memory Usage: {memory:.0}%"));
+                            ui.label(tf("Memory Usage: {}%", &[&format!("{:.0}", memory)]));
                         }
                     }
                 } else {
                     ui.label(
-                        RichText::new(format!(
-                            "{count} processes   ·   CPU {cpu:.0}%   ·   Memory {memory:.0}%"
+                        RichText::new(tf(
+                            "{} processes   ·   CPU {}%   ·   Memory {}%",
+                            &[&(count), &format!("{:.0}", cpu), &format!("{:.0}", memory)],
                         ))
                         .small()
                         .weak(),
@@ -459,7 +462,11 @@ pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                         if ui
                             .add_enabled(
                                 can_act,
-                                egui::Button::new(if xp { "End Process" } else { "End task" }),
+                                egui::Button::new(if xp {
+                                    t("End Process")
+                                } else {
+                                    t("End task")
+                                }),
                             )
                             .clicked()
                         {

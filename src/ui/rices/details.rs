@@ -5,14 +5,16 @@ use crate::theme::ComponentPaint;
 
 pub(super) fn xp_page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     let Some(p) = app.selected_process().cloned() else {
-        ui.label("Select a process on the Processes tab to inspect its properties.");
-        if ui.button("Go to Processes").clicked() {
+        ui.label(t(
+            "Select a process on the Processes tab to inspect its properties.",
+        ));
+        if ui.button(t("Go to Processes")).clicked() {
             app.page = Page::Processes;
         }
         return;
     };
     ui.label(
-        RichText::new(format!("{} Properties", p.name))
+        RichText::new(tf("{} Properties", &[&(p.name)]))
             .size(15.0)
             .strong(),
     );
@@ -24,22 +26,22 @@ pub(super) fn xp_page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             ui,
             seven,
             paint,
-            "Identification",
+            t("Identification"),
             &[
-                ("Image Name", p.name.clone()),
+                (t("Image Name"), p.name.clone()),
                 // Keep the properties grid bounded even for very long command
                 // lines (some launchers carry thousands of bytes of arguments).
-                ("Command", short_command(&p.command)),
+                (t("Command"), short_command(&p.command)),
                 ("PID", p.pid.to_string()),
-                ("Parent PID", p.parent_pid.to_string()),
+                (t("Parent PID"), p.parent_pid.to_string()),
                 (
-                    "User Name",
+                    t("User Name"),
                     app.users
                         .get(&p.user_id)
                         .cloned()
                         .unwrap_or_else(|| p.user_id.to_string()),
                 ),
-                ("Status", state_name(p.state).to_owned()),
+                (t("Status"), state_name(p.state).to_owned()),
             ],
         );
         ui.add_space(9.0);
@@ -47,16 +49,16 @@ pub(super) fn xp_page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             ui,
             seven,
             paint,
-            "Performance",
+            t("Performance"),
             &[
-                ("CPU Usage", format!("{:.1}%", p.cpu_percent)),
-                ("Nice (leader)", p.nice.to_string()),
-                ("CPUs allowed (leader)", p.cpus_allowed_list.clone().unwrap_or_else(|| "Unavailable".into())),
-                ("Mem Usage", format::bytes(p.resident_bytes)),
-                ("VM Size", format::bytes(p.virtual_bytes)),
-                ("Threads", p.threads.to_string()),
-                ("Start Time", format::local_timestamp(p.start_unix_seconds)),
-                ("Running Time", format::process_age(p.elapsed_seconds)),
+                (t("CPU Usage"), format!("{:.1}%", p.cpu_percent)),
+                (t("Nice (leader)"), p.nice.to_string()),
+                (t("CPUs allowed (leader)"), p.cpus_allowed_list.clone().unwrap_or_else(|| t("Unavailable").into())),
+                (t("Mem Usage"), format::bytes(p.resident_bytes)),
+                (t("VM Size"), format::bytes(p.virtual_bytes)),
+                (t("Threads"), p.threads.to_string()),
+                (t("Start Time"), format::local_timestamp(p.start_unix_seconds)),
+                (t("Running Time"), format::process_age(p.elapsed_seconds)),
             ],
         );
         if let Some(totals) = app.snapshot.as_ref().and_then(|snapshot| {
@@ -67,48 +69,48 @@ pub(super) fn xp_page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                 ui,
                 seven,
                 paint,
-                "Observed process tree",
+                t("Observed process tree"),
                 &[
-                    ("Processes incl. selected", totals.process_count.to_string()),
-                    ("Combined CPU", format!("{:.1}%", totals.cpu_percent)),
-                    ("Summed RSS", format::bytes(totals.summed_rss_bytes)),
+                    (t("Processes incl. selected"), totals.process_count.to_string()),
+                    (t("Combined CPU"), format!("{:.1}%", totals.cpu_percent)),
+                    (t("Summed RSS"), format::bytes(totals.summed_rss_bytes)),
                 ],
             );
-            ui.label(RichText::new("Visible descendants only. Summed RSS may overlap shared memory; it is not unique physical usage.").small().weak());
+            ui.label(RichText::new(t("Visible descendants only. Summed RSS may overlap shared memory; it is not unique physical usage.")).small().weak());
         }
         ui.add_space(9.0);
         classic_group(
             ui,
             seven,
             paint,
-            "I/O Counters",
+            t("I/O Counters"),
             &[
                 (
-                    "Read bytes",
+                    t("Read bytes"),
                     format_process_io(p.io_accessible, p.read_bytes, false),
                 ),
                 (
-                    "Write bytes",
+                    t("Write bytes"),
                     format_process_io(p.io_accessible, p.written_bytes, false),
                 ),
                 (
-                    "Read speed",
+                    t("Read speed"),
                     format_process_io(p.io_accessible, p.read_per_second, true),
                 ),
                 (
-                    "Write speed",
+                    t("Write speed"),
                     format_process_io(p.io_accessible, p.written_per_second, true),
                 ),
             ],
         );
         ui.add_space(10.0);
-        ui.label(RichText::new("Process actions").size(12.0).strong());
+        ui.label(RichText::new(t("Process actions")).size(12.0).strong());
         ui.horizontal_wrapped(|ui| {
             for (label, action) in [
-                ("End Process…", SignalAction::Terminate),
-                ("Suspend…", SignalAction::Stop),
-                ("Resume…", SignalAction::Continue),
-                ("Force End…", SignalAction::ForceKill),
+                (t("End Process…"), SignalAction::Terminate),
+                (t("Suspend…"), SignalAction::Stop),
+                (t("Resume…"), SignalAction::Continue),
+                (t("Force End…"), SignalAction::ForceKill),
             ] {
                 if ui
                     .add_enabled(can_signal_process(&p), egui::Button::new(label))
@@ -119,7 +121,7 @@ pub(super) fn xp_page(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             }
         });
         ui.label(
-            RichText::new("Actions use your Linux permissions and require confirmation.")
+            RichText::new(t("Actions use your Linux permissions and require confirmation."))
                 .small()
                 .weak(),
         );

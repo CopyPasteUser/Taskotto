@@ -2,6 +2,7 @@ use crate::{
     actions::{SignalAction, send_signal},
     config::{Density, LayoutMode, Settings, SortBy, Theme, is_hex_color},
     format,
+    i18n::{t, tf},
     monitor::{Monitor, Process, Snapshot},
     ricepack::{self, LibraryEntry, RicePack},
     theme::ThemeStyle,
@@ -471,7 +472,7 @@ fn launch_user_task(command: &str) -> io::Result<()> {
     if command.trim().is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Enter a command first",
+            t("Enter a command first"),
         ));
     }
     // Explicitly user-entered shell input, never an untrusted .desktop Exec
@@ -632,8 +633,10 @@ impl TaskottoApp {
         let pack = match RicePack::load(&watcher.path) {
             Ok(pack) => pack,
             Err(err) => {
-                let message =
-                    format!("RicePack reload failed (keeping the last valid design): {err}");
+                let message = tf(
+                    "RicePack reload failed (keeping the last valid design): {}",
+                    &[&(err)],
+                );
                 if watcher.last_error.as_deref() != Some(message.as_str()) {
                     self.notification = Some(message.clone());
                     watcher.last_error = Some(message);
@@ -669,7 +672,7 @@ impl TaskottoApp {
         // A RiceBowl session rewrites its pack on every live rice switch; the
         // window changing its whole look already says enough there.
         if !pack.name.starts_with("RiceBowl: ") {
-            self.notification = Some(format!("Reloaded RicePack: {}", pack.name));
+            self.notification = Some(tf("Reloaded RicePack: {}", &[&(pack.name)]));
         }
         watcher.applied = pack;
     }
@@ -688,7 +691,7 @@ impl TaskottoApp {
                 self.ricepack_library.loaded = true;
             }
             Err(error) => {
-                self.notification = Some(format!("Cannot scan RicePack library: {error}"))
+                self.notification = Some(tf("Cannot scan RicePack library: {}", &[&(error)]))
             }
         }
     }
@@ -700,7 +703,7 @@ impl TaskottoApp {
         let pack = match RicePack::load(&path) {
             Ok(pack) => pack,
             Err(error) => {
-                self.notification = Some(format!("Cannot preview RicePack: {error}"));
+                self.notification = Some(tf("Cannot preview RicePack: {}", &[&(error)]));
                 return;
             }
         };
@@ -718,9 +721,9 @@ impl TaskottoApp {
         self.sync_page_for_theme();
         self.sync_ricepack_color_inputs();
         apply_theme(ctx, &self.settings);
-        self.notification = Some(format!(
+        self.notification = Some(tf(
             "Previewing {} — choose Revert or Keep for session",
-            pack.name
+            &[&(pack.name)],
         ));
     }
 
@@ -748,7 +751,8 @@ impl TaskottoApp {
         self.sync_page_for_theme();
         self.sync_ricepack_color_inputs();
         apply_theme(ctx, &self.settings);
-        self.notification = Some("RicePack preview reverted; previous appearance restored".into());
+        self.notification =
+            Some(t("RicePack preview reverted; previous appearance restored").into());
     }
 
     fn keep_ricepack_preview(&mut self) {
@@ -766,7 +770,8 @@ impl TaskottoApp {
             next_check: Instant::now() + Duration::from_secs(2),
             last_error: None,
         });
-        self.notification = Some("RicePack active for this session; saved design unchanged".into());
+        self.notification =
+            Some(t("RicePack active for this session; saved design unchanged").into());
     }
 
     fn sync_page_for_theme(&mut self) {
@@ -781,19 +786,19 @@ impl TaskottoApp {
         if !self.ricepack_library.loaded {
             self.refresh_ricepack_library();
         }
-        preference_section(ui, "RicePack library", xp);
+        preference_section(ui, t("RicePack library"), xp);
         if let Ok(path) = ricepack::library_dir() {
             ui.label(
-                RichText::new(format!("Local designs: {}", path.display()))
+                RichText::new(tf("Local designs: {}", &[&(path.display())]))
                     .small()
                     .weak(),
             );
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Refresh library").clicked() {
+            if ui.button(t("Refresh library")).clicked() {
                 self.refresh_ricepack_library();
             }
-            ui.label(format!("{} designs", self.ricepack_library.entries.len()));
+            ui.label(tf("{} designs", &[&(self.ricepack_library.entries.len())]));
         });
         egui::ComboBox::from_id_salt("ricepack-library")
             .selected_text(
@@ -802,12 +807,12 @@ impl TaskottoApp {
                     .iter()
                     .find(|entry| entry.path.to_string_lossy() == self.ricepack_library.source_path)
                     .map(|entry| entry.name.as_str())
-                    .unwrap_or("Choose a local RicePack…"),
+                    .unwrap_or(t("Choose a local RicePack…")),
             )
             .show_ui(ui, |ui| {
                 for entry in &self.ricepack_library.entries {
                     let label = if entry.error.is_some() {
-                        format!("⚠ {} (invalid)", entry.name)
+                        tf("⚠ {} (invalid)", &[&(entry.name)])
                     } else {
                         entry.name.clone()
                     };
@@ -817,7 +822,7 @@ impl TaskottoApp {
                 }
             });
         ui.horizontal_wrapped(|ui| {
-            ui.label("Pack file");
+            ui.label(t("Pack file"));
             ui.add(
                 egui::TextEdit::singleline(&mut self.ricepack_library.source_path)
                     .desired_width(380.0)
@@ -825,11 +830,11 @@ impl TaskottoApp {
             );
         });
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Use this RicePack at startup").clicked() {
+            if ui.button(t("Use this RicePack at startup")).clicked() {
                 let path = PathBuf::from(self.ricepack_library.source_path.trim());
                 if !crate::config::valid_startup_ricepack_path(&path) {
                     self.notification =
-                        Some("Startup RicePack must be an absolute .toml file path".into());
+                        Some(t("Startup RicePack must be an absolute .toml file path").into());
                 } else {
                     match RicePack::load(&path) {
                         Ok(_) => {
@@ -837,13 +842,13 @@ impl TaskottoApp {
                             self.save_preferences(ui.ctx());
                         }
                         Err(error) => {
-                            self.notification = Some(format!("Cannot pin RicePack: {error}"))
+                            self.notification = Some(tf("Cannot pin RicePack: {}", &[&(error)]))
                         }
                     }
                 }
             }
             if self.settings.startup_ricepack.is_some()
-                && ui.button("Clear startup RicePack").clicked()
+                && ui.button(t("Clear startup RicePack")).clicked()
             {
                 self.settings.startup_ricepack = None;
                 self.save_preferences(ui.ctx());
@@ -851,17 +856,17 @@ impl TaskottoApp {
         });
         if let Some(path) = &self.settings.startup_ricepack {
             ui.label(
-                RichText::new(format!("Startup design: {}", path.display()))
+                RichText::new(tf("Startup design: {}", &[&(path.display())]))
                     .small()
                     .weak(),
             );
         }
-        ui.label(RichText::new("Opt-in only. A missing or broken saved design falls back to normal Taskotto on next start. CLI and RiceBowl RicePack paths take precedence.").small().weak());
+        ui.label(RichText::new(t("Opt-in only. A missing or broken saved design falls back to normal Taskotto on next start. CLI and RiceBowl RicePack paths take precedence.")).small().weak());
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Preview design").clicked() {
+            if ui.button(t("Preview design")).clicked() {
                 self.preview_ricepack(ui.ctx());
             }
-            if ui.button("Import to library").clicked() {
+            if ui.button(t("Import to library")).clicked() {
                 let source = PathBuf::from(self.ricepack_library.source_path.trim());
                 let result = RicePack::load(&source).and_then(|pack| {
                     let directory = ricepack::library_dir()?;
@@ -871,55 +876,55 @@ impl TaskottoApp {
                     Ok(path) => {
                         self.ricepack_library.source_path = path.display().to_string();
                         self.refresh_ricepack_library();
-                        self.notification = Some(format!("Imported design: {}", path.display()));
+                        self.notification = Some(tf("Imported design: {}", &[&(path.display())]));
                     }
                     Err(error) => {
-                        self.notification = Some(format!("RicePack import failed: {error}"))
+                        self.notification = Some(tf("RicePack import failed: {}", &[&(error)]))
                     }
                 }
             }
         });
         if let Some(preview) = &self.ricepack_library.preview {
             ui.label(
-                RichText::new(format!(
+                RichText::new(tf(
                     "Preview: {} · changes are temporary",
-                    preview.pack.name
+                    &[&(preview.pack.name)],
                 ))
                 .strong(),
             );
             ui.horizontal(|ui| {
-                if ui.button("Keep for session").clicked() {
+                if ui.button(t("Keep for session")).clicked() {
                     self.keep_ricepack_preview();
                     apply_theme(ui.ctx(), &self.settings);
                 }
-                if ui.button("Revert preview").clicked() {
+                if ui.button(t("Revert preview")).clicked() {
                     self.restore_ricepack_preview(ui.ctx());
                 }
             });
         }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label("Export to");
+            ui.label(t("Export to"));
             ui.add(
                 egui::TextEdit::singleline(&mut self.ricepack_library.export_path)
                     .desired_width(320.0)
                     .hint_text("/absolute/path/to/new-design.toml"),
             );
-            if ui.button("Export current appearance").clicked() {
+            if ui.button(t("Export current appearance")).clicked() {
                 let path = PathBuf::from(self.ricepack_library.export_path.trim());
                 match RicePack::from_settings(&self.settings).write_new(&path) {
                     Ok(()) => {
-                        self.notification = Some(format!("Exported design: {}", path.display()))
+                        self.notification = Some(tf("Exported design: {}", &[&(path.display())]))
                     }
                     Err(error) => {
-                        self.notification = Some(format!("RicePack export failed: {error}"))
+                        self.notification = Some(tf("RicePack export failed: {}", &[&(error)]))
                     }
                 }
             }
         });
         ui.add_space(12.0);
         layout_editor::draw(self, ui, xp);
-        ui.label(RichText::new("Preview changes only this window. Import and export never overwrite files. RicePacks cannot run commands or change monitoring permissions.").small().weak());
+        ui.label(RichText::new(t("Preview changes only this window. Import and export never overwrite files. RicePacks cannot run commands or change monitoring permissions.")).small().weak());
     }
 
     fn accept_snapshots(&mut self) {
@@ -930,7 +935,7 @@ impl TaskottoApp {
                     self.process_order_cache.get_mut().take();
                     self.snapshot = Some(Arc::new(snapshot));
                 }
-                Err(err) => self.notification = Some(format!("Monitoring error: {err}")),
+                Err(err) => self.notification = Some(tf("Monitoring error: {}", &[&(err)])),
             }
         }
         if let Some(inspection) = &mut self.history.pss_inspection {
@@ -938,7 +943,7 @@ impl TaskottoApp {
                 match rx.try_recv() {
                     Ok(result) => Some(result),
                     Err(TryRecvError::Disconnected) => {
-                        Some(Err("PSS inspection worker exited unexpectedly".into()))
+                        Some(Err(t("PSS inspection worker exited unexpectedly").into()))
                     }
                     Err(TryRecvError::Empty) => None,
                 }
@@ -954,7 +959,7 @@ impl TaskottoApp {
                 match rx.try_recv() {
                     Ok(result) => Some(result),
                     Err(TryRecvError::Disconnected) => {
-                        Some(Err("Cgroup inspection worker exited unexpectedly".into()))
+                        Some(Err(t("Cgroup inspection worker exited unexpectedly").into()))
                     }
                     Err(TryRecvError::Empty) => None,
                 }
@@ -975,7 +980,7 @@ impl TaskottoApp {
             .commands
             .send(Command::SetPeriod(self.settings.effective_refresh_ms()));
         if let Err(err) = self.settings.save() {
-            self.notification = Some(format!("Could not save preferences: {err}"));
+            self.notification = Some(tf("Could not save preferences: {}", &[&(err)]));
         }
     }
 
@@ -991,7 +996,8 @@ impl TaskottoApp {
     fn queue_action(&mut self, action: SignalAction) {
         if let Some(process) = self.selected_process().cloned() {
             if !can_signal_process(&process) {
-                self.notification = Some("Taskotto refuses to signal PID 1 or itself".to_owned());
+                self.notification =
+                    Some(t("Taskotto refuses to signal PID 1 or itself").to_owned());
                 return;
             }
             self.pending = Some(PendingAction {
@@ -1141,7 +1147,7 @@ impl TaskottoApp {
         } else if self.frozen_sort_order.is_none() {
             if self.snapshot.is_none() {
                 self.notification =
-                    Some("Wait for the first process sample to freeze order".into());
+                    Some(t("Wait for the first process sample to freeze order").into());
                 return;
             }
             let order = self
@@ -1181,12 +1187,12 @@ impl TaskottoApp {
                     );
                 } else {
                     ui.spinner();
-                    ui.label("Reading /proc…");
+                    ui.label(t("Reading /proc…"));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .button("↻ Refresh")
-                        .on_hover_text("Refresh now (F5)")
+                        .button(t("↻ Refresh"))
+                        .on_hover_text(t("Refresh now (F5)"))
                         .clicked()
                     {
                         let _ = self.worker.commands.send(Command::Refresh);
@@ -1242,13 +1248,13 @@ impl TaskottoApp {
             egui::TopBottomPanel::top("navigation-tabs").show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (page, label) in [
-                        (Page::Applications, "Applications"),
-                        (Page::Processes, "Processes"),
-                        (Page::Performance, "Performance"),
-                        (Page::Networking, "Network"),
-                        (Page::Users, "Users"),
-                        (Page::Details, "Details"),
-                        (Page::Preferences, "Preferences"),
+                        (Page::Applications, t("Applications")),
+                        (Page::Processes, t("Processes")),
+                        (Page::Performance, t("Performance")),
+                        (Page::Networking, t("Network")),
+                        (Page::Users, t("Users")),
+                        (Page::Details, t("Details")),
+                        (Page::Preferences, t("Preferences")),
                     ] {
                         if ui.selectable_label(self.page == page, label).clicked() {
                             self.page = page;
@@ -1263,16 +1269,16 @@ impl TaskottoApp {
             .exact_width(156.0)
             .show(ctx, |ui| {
                 ui.add_space(16.0);
-                ui.heading("WORKSPACE");
+                ui.heading(t("WORKSPACE"));
                 ui.add_space(11.0);
                 for (page, label) in [
-                    (Page::Applications, "Applications"),
-                    (Page::Processes, "Processes"),
-                    (Page::Performance, "Performance"),
-                    (Page::Networking, "Network"),
-                    (Page::Users, "Users"),
-                    (Page::Details, "Details"),
-                    (Page::Preferences, "⚙  Preferences"),
+                    (Page::Applications, t("Applications")),
+                    (Page::Processes, t("Processes")),
+                    (Page::Performance, t("Performance")),
+                    (Page::Networking, t("Network")),
+                    (Page::Users, t("Users")),
+                    (Page::Details, t("Details")),
+                    (Page::Preferences, t("⚙  Preferences")),
                 ] {
                     if ui
                         .add_sized(
@@ -1314,9 +1320,9 @@ impl TaskottoApp {
             return;
         }
         ui.horizontal(|ui| {
-            ui.heading("Processes");
+            ui.heading(t("Processes"));
             if let Some(snapshot) = &self.snapshot {
-                ui.label(RichText::new(format!("{} running", snapshot.processes.len())).weak());
+                ui.label(RichText::new(tf("{} running", &[&(snapshot.processes.len())])).weak());
             }
         });
         ui.add_space(6.0);
@@ -1324,14 +1330,14 @@ impl TaskottoApp {
             let search = ui.add_sized(
                 [ui.available_width().min(320.0), 30.0],
                 egui::TextEdit::singleline(&mut self.query)
-                    .hint_text("Search name, command, PID, user…"),
+                    .hint_text(t("Search name, command, PID, user…")),
             );
             if self.focus_search {
                 search.request_focus();
                 self.focus_search = false;
             }
             egui::ComboBox::from_id_salt("sort")
-                .selected_text(format!("Sort: {}", self.settings.sort_by.label()))
+                .selected_text(tf("Sort: {}", &[&(self.settings.sort_by.label())]))
                 .show_ui(ui, |ui| {
                     for sort in SortBy::ALL {
                         if ui
@@ -1344,25 +1350,25 @@ impl TaskottoApp {
                 });
             if ui
                 .button(if self.settings.descending {
-                    "DESC"
+                    t("DESC")
                 } else {
-                    "ASC"
+                    t("ASC")
                 })
-                .on_hover_text("Reverse sort")
+                .on_hover_text(t("Reverse sort"))
                 .clicked()
             {
                 self.settings.descending = !self.settings.descending;
                 self.save_preferences(ui.ctx());
             }
             if ui
-                .selectable_label(self.frozen_sort_order.is_some(), "Freeze order")
-                .on_hover_text("Keep the current visible order as CPU and memory values change; Ctrl+Shift+Space")
+                .selectable_label(self.frozen_sort_order.is_some(), t("Freeze order"))
+                .on_hover_text(t("Keep the current visible order as CPU and memory values change; Ctrl+Shift+Space"))
                 .clicked()
             {
                 self.set_sort_frozen(self.frozen_sort_order.is_none());
             }
             if ui
-                .selectable_label(self.settings.tree_view, "Tree")
+                .selectable_label(self.settings.tree_view, t("Tree"))
                 .clicked()
             {
                 self.settings.tree_view = !self.settings.tree_view;
@@ -1373,15 +1379,17 @@ impl TaskottoApp {
         let rows = self.processes();
         if self.snapshot.is_none() {
             ui.spinner();
-            ui.label("Loading process information…");
+            ui.label(t("Loading process information…"));
             return;
         }
         if rows.is_empty() {
             ui.add_space(40.0);
             ui.vertical_centered(|ui| {
-                ui.heading("No matching processes");
-                ui.label("Try another search or change the filters in Preferences.");
-                if ui.button("Clear search").clicked() {
+                ui.heading(t("No matching processes"));
+                ui.label(t(
+                    "Try another search or change the filters in Preferences.",
+                ));
+                if ui.button(t("Clear search")).clicked() {
                     self.query.clear();
                 }
             });
@@ -1405,7 +1413,7 @@ impl TaskottoApp {
         ui.horizontal(|ui| {
             ui.add_sized(
                 [label_width, 21.0],
-                egui::Label::new(RichText::new("PROCESS").strong().small()),
+                egui::Label::new(RichText::new(t("PROCESS")).strong().small()),
             );
             ui.add_sized(
                 [58.0, 21.0],
@@ -1417,16 +1425,16 @@ impl TaskottoApp {
             );
             ui.add_sized(
                 [91.0, 21.0],
-                egui::Label::new(RichText::new("MEMORY").strong().small()),
+                egui::Label::new(RichText::new(t("MEMORY")).strong().small()),
             );
             if show_io {
                 ui.add_sized(
                     [104.0, 21.0],
-                    egui::Label::new(RichText::new("I/O RATE").strong().small()),
+                    egui::Label::new(RichText::new(t("I/O RATE")).strong().small()),
                 );
             }
             if show_user {
-                ui.label(RichText::new("USER").strong().small());
+                ui.label(RichText::new(t("USER")).strong().small());
             }
         });
         ui.separator();
@@ -1466,7 +1474,7 @@ impl TaskottoApp {
                                 egui::Label::new(if p.io_accessible {
                                     format::rate(process_io_rate(p))
                                 } else {
-                                    "Unavailable".to_owned()
+                                    t("Unavailable").to_owned()
                                 }),
                             );
                         }
@@ -1483,22 +1491,22 @@ impl TaskottoApp {
             });
         ui.separator();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("{} shown", rows.len())).weak());
+            ui.label(RichText::new(tf("{} shown", &[&(rows.len())])).weak());
             if self.selected_process().is_some() {
-                if ui.button("Details").clicked() {
+                if ui.button(t("Details")).clicked() {
                     self.page = Page::Details;
                 }
                 if ui
                     .add_enabled(
                         self.selected_process().is_some_and(can_signal_process),
-                        egui::Button::new("Terminate…"),
+                        egui::Button::new(t("Terminate…")),
                     )
                     .clicked()
                 {
                     self.queue_action(SignalAction::Terminate);
                 }
             } else {
-                ui.label(RichText::new("Select a process to inspect or manage it").weak());
+                ui.label(RichText::new(t("Select a process to inspect or manage it")).weak());
             }
         });
     }
@@ -1512,8 +1520,8 @@ impl TaskottoApp {
             rices::performance(self, ui);
             return;
         }
-        ui.heading("Performance");
-        ui.label(RichText::new("Live system activity · last 120 samples").weak());
+        ui.heading(t("Performance"));
+        ui.label(RichText::new(t("Live system activity · last 120 samples")).weak());
         ui.add_space(12.0);
         let Some(snapshot) = &self.snapshot else {
             ui.spinner();
@@ -1522,49 +1530,49 @@ impl TaskottoApp {
         let accent = accent_color(&self.settings);
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.columns(2, |columns| {
-                columns[0].heading(format!("CPU  {:.1}%", snapshot.cpu_percent));
+                columns[0].heading(tf("CPU  {}%", &[&format!("{:.1}", snapshot.cpu_percent)]));
                 chart(&mut columns[0], &self.history.cpu, 100.0, accent);
-                columns[0].label(format!("{} logical CPUs · Uptime {}", snapshot.logical_cpus, format::duration(snapshot.uptime_seconds)));
-                columns[1].heading(format!("Memory  {:.1}%", snapshot.memory.used_fraction() * 100.0));
+                columns[0].label(tf("{} logical CPUs · Uptime {}", &[&(snapshot.logical_cpus), &(format::duration(snapshot.uptime_seconds))]));
+                columns[1].heading(tf("Memory  {}%", &[&format!("{:.1}", snapshot.memory.used_fraction() * 100.0)]));
                 chart(&mut columns[1], &self.history.memory, 100.0, Color32::from_rgb(82, 173, 155));
-                columns[1].label(format!("{} used / {} total", format::bytes(snapshot.memory.used()), format::bytes(snapshot.memory.total)));
-                columns[1].label(format!("Swap: {} / {}", format::bytes(snapshot.memory.swap_total.saturating_sub(snapshot.memory.swap_free)), format::bytes(snapshot.memory.swap_total)));
+                columns[1].label(tf("{} used / {} total", &[&(format::bytes(snapshot.memory.used())), &(format::bytes(snapshot.memory.total))]));
+                columns[1].label(tf("Swap: {} / {}", &[&(format::bytes(snapshot.memory.swap_total.saturating_sub(snapshot.memory.swap_free))), &(format::bytes(snapshot.memory.swap_total))]));
             });
             ui.add_space(20.0);
-            ui.heading("CPU cores");
+            ui.heading(t("CPU cores"));
             egui::Grid::new("cores").num_columns(4).spacing([15.0, 7.0]).show(ui, |ui| {
                 for (index, usage) in snapshot.cores_percent.iter().enumerate() {
                     ui.vertical(|ui| {
-                        ui.label(format!("CPU {index} · {usage:.0}%"));
+                        ui.label(tf("CPU {} · {}%", &[&(index), &format!("{:.0}", usage)]));
                         ui.add_sized([ui.available_width().clamp(80.0, 160.0), 13.0], egui::ProgressBar::new(usage / 100.0));
                     });
                     if (index + 1) % 4 == 0 { ui.end_row(); }
                 }
             });
             ui.add_space(18.0);
-            ui.heading("I/O throughput");
+            ui.heading(t("I/O throughput"));
             ui.columns(2, |columns| {
-                columns[0].label(RichText::new("Network (all interfaces except loopback)").strong());
-                columns[0].label(format!("Rx  {}", format::rate(snapshot.rates.received_per_second)));
-                columns[0].label(format!("Tx  {}", format::rate(snapshot.rates.sent_per_second)));
+                columns[0].label(RichText::new(t("Network (all interfaces except loopback)")).strong());
+                columns[0].label(tf("Rx  {}", &[&(format::rate(snapshot.rates.received_per_second))]));
+                columns[0].label(tf("Tx  {}", &[&(format::rate(snapshot.rates.sent_per_second))]));
                 let network_max = graph_max(&self.history.received, &self.history.sent);
                 chart_lines(&mut columns[0], &[
                     (&self.history.received, accent),
                     (&self.history.sent, Color32::from_rgb(82, 173, 155)),
                 ], network_max);
-                columns[0].label(RichText::new(format!("Rx Accent  ·  Tx Green  ·  scale {}", format::rate(network_max as u64))).small().weak());
-                columns[1].label(RichText::new("Block devices").strong());
-                columns[1].label(format!("Read  {}", format::rate(snapshot.rates.disk_read_per_second)));
-                columns[1].label(format!("Write  {}", format::rate(snapshot.rates.disk_write_per_second)));
+                columns[0].label(RichText::new(tf("Rx Accent  ·  Tx Green  ·  scale {}", &[&(format::rate(network_max as u64))])).small().weak());
+                columns[1].label(RichText::new(t("Block devices")).strong());
+                columns[1].label(tf("Read  {}", &[&(format::rate(snapshot.rates.disk_read_per_second))]));
+                columns[1].label(tf("Write  {}", &[&(format::rate(snapshot.rates.disk_write_per_second))]));
                 let disk_max = graph_max(&self.history.disk_read, &self.history.disk_write);
                 chart_lines(&mut columns[1], &[
                     (&self.history.disk_read, accent),
                     (&self.history.disk_write, Color32::from_rgb(82, 173, 155)),
                 ], disk_max);
-                columns[1].label(RichText::new(format!("Read accent  ·  Write green  ·  scale {}", format::rate(disk_max as u64))).small().weak());
+                columns[1].label(RichText::new(tf("Read accent  ·  Write green  ·  scale {}", &[&(format::rate(disk_max as u64))])).small().weak());
             });
             ui.add_space(12.0);
-            ui.label(RichText::new("The first sample has no rate baseline. Network totals can include virtual interfaces; disk data represents block-layer traffic, not filesystem-only I/O.").small().weak());
+            ui.label(RichText::new(t("The first sample has no rate baseline. Network totals can include virtual interfaces; disk data represents block-layer traffic, not filesystem-only I/O.")).small().weak());
             ui.add_space(18.0);
             self.gpu_telemetry_ui(ui);
             ui.add_space(18.0);
@@ -1584,11 +1592,13 @@ impl TaskottoApp {
             rices::xp_details(self, ui);
             return;
         }
-        ui.heading("Process details");
+        ui.heading(t("Process details"));
         ui.add_space(10.0);
         let Some(process) = self.selected_process().cloned() else {
-            ui.label("Select a process from the Processes page to view its details.");
-            if ui.button("Go to Processes").clicked() {
+            ui.label(t(
+                "Select a process from the Processes page to view its details.",
+            ));
+            if ui.button(t("Go to Processes")).clicked() {
                 self.page = Page::Processes;
             }
             return;
@@ -1605,46 +1615,46 @@ impl TaskottoApp {
             .show(ui, |ui| {
                 for (name, value) in [
                     ("PID", process.pid.to_string()),
-                    ("Parent PID", process.parent_pid.to_string()),
+                    (t("Parent PID"), process.parent_pid.to_string()),
                     (
-                        "User",
+                        t("User"),
                         self.users
                             .get(&process.user_id)
                             .cloned()
                             .unwrap_or_else(|| process.user_id.to_string()),
                     ),
-                    ("State", state_name(process.state).to_owned()),
-                    ("Nice (leader)", process.nice.to_string()),
+                    (t("State"), state_name(process.state).to_owned()),
+                    (t("Nice (leader)"), process.nice.to_string()),
                     (
-                        "CPUs allowed (leader)",
+                        t("CPUs allowed (leader)"),
                         process
                             .cpus_allowed_list
                             .clone()
-                            .unwrap_or_else(|| "Unavailable".into()),
+                            .unwrap_or_else(|| t("Unavailable").into()),
                     ),
                     (
-                        "Started (local)",
+                        t("Started (local)"),
                         format::local_timestamp(process.start_unix_seconds),
                     ),
-                    ("Runtime", format::process_age(process.elapsed_seconds)),
+                    (t("Runtime"), format::process_age(process.elapsed_seconds)),
                     ("CPU", format!("{:.1}%", process.cpu_percent)),
-                    ("Resident memory", format::bytes(process.resident_bytes)),
-                    ("Virtual memory", format::bytes(process.virtual_bytes)),
-                    ("Threads", process.threads.to_string()),
+                    (t("Resident memory"), format::bytes(process.resident_bytes)),
+                    (t("Virtual memory"), format::bytes(process.virtual_bytes)),
+                    (t("Threads"), process.threads.to_string()),
                     (
-                        "Disk read (cumulative)",
+                        t("Disk read (cumulative)"),
                         format_process_io(process.io_accessible, process.read_bytes, false),
                     ),
                     (
-                        "Disk read / second",
+                        t("Disk read / second"),
                         format_process_io(process.io_accessible, process.read_per_second, true),
                     ),
                     (
-                        "Disk written (cumulative)",
+                        t("Disk written (cumulative)"),
                         format_process_io(process.io_accessible, process.written_bytes, false),
                     ),
                     (
-                        "Disk written / second",
+                        t("Disk written / second"),
                         format_process_io(process.io_accessible, process.written_per_second, true),
                     ),
                 ] {
@@ -1659,21 +1669,23 @@ impl TaskottoApp {
             .and_then(|snapshot| snapshot.tree_summary(process.pid, process.start_ticks))
         {
             ui.add_space(13.0);
-            ui.label(RichText::new("OBSERVED PROCESS TREE").strong());
-            ui.label(format!(
-                "{} observed processes · combined CPU {:.1}% · sum of RSS {}",
-                totals.process_count,
-                totals.cpu_percent,
-                format::bytes(totals.summed_rss_bytes),
+            ui.label(RichText::new(t("OBSERVED PROCESS TREE")).strong());
+            ui.label(tf(
+                "{} observed processes · combined CPU {}% · sum of RSS {}",
+                &[
+                    &(totals.process_count),
+                    &format!("{:.1}", totals.cpu_percent),
+                    &(format::bytes(totals.summed_rss_bytes)),
+                ],
             ));
-            ui.label(RichText::new("Includes the selected PID and visible descendants only. RSS may count shared pages more than once; this is not unique physical memory.").small().weak());
+            ui.label(RichText::new(t("Includes the selected PID and visible descendants only. RSS may count shared pages more than once; this is not unique physical memory.")).small().weak());
         }
         ui.add_space(18.0);
-        ui.label(RichText::new("PROCESS ACTIONS").strong());
+        ui.label(RichText::new(t("PROCESS ACTIONS")).strong());
         ui.label(
-            RichText::new(
+            RichText::new(t(
                 "Signals are sent as your current user. Root-owned processes may reject them.",
-            )
+            ))
             .small()
             .weak(),
         );
@@ -1731,36 +1743,36 @@ impl TaskottoApp {
         let title_family = egui::TextStyle::Heading.resolve(ui.style()).family;
         ui.label(
             RichText::new(if xp {
-                "Taskotto Properties"
+                t("Taskotto Properties")
             } else if self.settings.theme == Theme::Windows10 {
-                "Taskotto Settings"
+                t("Taskotto Settings")
             } else if self.settings.theme == Theme::Windows7 {
-                "Taskotto Options"
+                t("Taskotto Options")
             } else if self.settings.theme == Theme::Macos {
-                "Taskotto Preferences"
+                t("Taskotto Preferences")
             } else {
-                "Preferences"
+                t("Preferences")
             })
             .font(FontId::new(if xp { 17.0 } else { 24.0 }, title_family))
             .strong(),
         );
         ui.label(
-            RichText::new("Taskotto appearance and monitoring controls · no background service")
-                .small()
-                .weak(),
+            RichText::new(t(
+                "Taskotto appearance and monitoring controls · no background service",
+            ))
+            .small()
+            .weak(),
         );
         if let Some(name) = &self.settings.launch_ricepack_name {
             ui.label(
-                RichText::new(format!(
-                    "RicePack active: {name} · appearance overrides are session-only; other settings can still be saved"
-                ))
+                RichText::new(tf("RicePack active: {} · appearance overrides are session-only; other settings can still be saved", &[&(name)]))
                 .small(),
             );
             if let Some(watcher) = &self.ricepack_watcher {
                 ui.label(
-                    RichText::new(format!(
+                    RichText::new(tf(
                         "Watching {} for changes (about every 2 seconds)",
-                        watcher.path.display()
+                        &[&(watcher.path.display())],
                     ))
                     .small()
                     .weak(),
@@ -1772,9 +1784,9 @@ impl TaskottoApp {
         egui::ScrollArea::vertical().show(ui, |ui| {
             self.ricepack_library_controls(ui, xp);
             ui.add_space(18.0);
-            preference_section(ui, "Appearance", xp);
+            preference_section(ui, t("Appearance"), xp);
             ui.horizontal(|ui| {
-                ui.label("Rice profile");
+                ui.label(t("Rice profile"));
                 egui::ComboBox::from_id_salt("theme-choice")
                     .selected_text(self.settings.theme.label())
                     .show_ui(ui, |ui| {
@@ -1794,51 +1806,51 @@ impl TaskottoApp {
                     });
             });
             ui.horizontal(|ui| {
-                ui.label("Density");
-                changed |= ui.radio_value(&mut self.settings.density, Density::Compact, "Compact").changed();
-                changed |= ui.radio_value(&mut self.settings.density, Density::Comfortable, "Comfortable").changed();
+                ui.label(t("Density"));
+                changed |= ui.radio_value(&mut self.settings.density, Density::Compact, t("Compact")).changed();
+                changed |= ui.radio_value(&mut self.settings.density, Density::Comfortable, t("Comfortable")).changed();
             });
             ui.horizontal(|ui| {
-                ui.label("Navigation");
+                ui.label(t("Navigation"));
                 egui::ComboBox::from_id_salt("layout-choice")
                     .selected_text(match self.settings.layout_mode {
-                        LayoutMode::Auto => "Automatic",
-                        LayoutMode::Sidebar => "Sidebar",
-                        LayoutMode::TopTabs => "Top tabs",
+                        LayoutMode::Auto => t("Automatic"),
+                        LayoutMode::Sidebar => t("Sidebar"),
+                        LayoutMode::TopTabs => t("Top tabs"),
                     })
                     .show_ui(ui, |ui| {
-                        changed |= ui.selectable_value(&mut self.settings.layout_mode, LayoutMode::Auto, "Automatic per profile").changed();
-                        changed |= ui.selectable_value(&mut self.settings.layout_mode, LayoutMode::Sidebar, "Sidebar").changed();
-                        changed |= ui.selectable_value(&mut self.settings.layout_mode, LayoutMode::TopTabs, "Top tabs").changed();
+                        changed |= ui.selectable_value(&mut self.settings.layout_mode, LayoutMode::Auto, t("Automatic per profile")).changed();
+                        changed |= ui.selectable_value(&mut self.settings.layout_mode, LayoutMode::Sidebar, t("Sidebar")).changed();
+                        changed |= ui.selectable_value(&mut self.settings.layout_mode, LayoutMode::TopTabs, t("Top tabs")).changed();
                     });
             });
-            changed |= ui.add(egui::Slider::new(&mut self.settings.font_scale, 0.8..=1.5).text("Font scale")).changed();
-            changed |= ui.add(egui::Slider::new(&mut self.settings.ui_spacing, 3.0..=16.0).text("Widget spacing")).changed();
-            changed |= ui.add(egui::Slider::new(&mut self.settings.chart_scale, 0.75..=1.5).text("Chart size")).changed();
+            changed |= ui.add(egui::Slider::new(&mut self.settings.font_scale, 0.8..=1.5).text(t("Font scale"))).changed();
+            changed |= ui.add(egui::Slider::new(&mut self.settings.ui_spacing, 3.0..=16.0).text(t("Widget spacing"))).changed();
+            changed |= ui.add(egui::Slider::new(&mut self.settings.chart_scale, 0.75..=1.5).text(t("Chart size"))).changed();
             let mut radius = self.settings.corner_radius.unwrap_or_else(|| ThemeStyle::from_settings(&self.settings).rounding);
-            if ui.add(egui::Slider::new(&mut radius, 0..=16).text("Corner radius")).changed() {
+            if ui.add(egui::Slider::new(&mut radius, 0..=16).text(t("Corner radius"))).changed() {
                 self.settings.corner_radius = Some(radius);
                 changed = true;
             }
-            if self.settings.corner_radius.is_some() && ui.small_button("Use profile's default corners").clicked() {
+            if self.settings.corner_radius.is_some() && ui.small_button(t("Use profile's default corners")).clicked() {
                 self.settings.corner_radius = None;
                 changed = true;
             }
             ui.horizontal(|ui| {
-                ui.label("Accent color (optional #RRGGBB)");
+                ui.label(t("Accent color (optional #RRGGBB)"));
                 let response = ui.add(egui::TextEdit::singleline(&mut self.theme_accent_input).desired_width(130.0));
                 if response.lost_focus() {
                     if self.theme_accent_input.is_empty() || is_hex_color(&self.theme_accent_input) {
                         self.settings.accent_hex = if self.theme_accent_input.is_empty() { None } else { Some(self.theme_accent_input.clone()) };
                         changed = true;
                     } else {
-                        self.notification = Some("Accent must be a #RRGGBB color, e.g. #4D8CFF".to_owned());
+                        self.notification = Some(t("Accent must be a #RRGGBB color, e.g. #4D8CFF").to_owned());
                     }
                 }
             });
             for (label, input, destination) in [
-                ("Surface color (optional #RRGGBB)", &mut self.theme_surface_input, &mut self.settings.surface_hex),
-                ("Text color (optional #RRGGBB)", &mut self.theme_text_input, &mut self.settings.text_hex),
+                (t("Surface color (optional #RRGGBB)"), &mut self.theme_surface_input, &mut self.settings.surface_hex),
+                (t("Text color (optional #RRGGBB)"), &mut self.theme_text_input, &mut self.settings.text_hex),
             ] {
                 ui.horizontal(|ui| {
                     ui.label(label);
@@ -1848,87 +1860,87 @@ impl TaskottoApp {
                             *destination = if input.is_empty() { None } else { Some(input.clone()) };
                             changed = true;
                         } else {
-                            self.notification = Some(format!("{label} must be a #RRGGBB color"));
+                            self.notification = Some(tf("{} must be a #RRGGBB color", &[&(label)]));
                         }
                     }
                 });
             }
-            ui.label(RichText::new("Low-contrast text colors automatically fall back to a readable color.").small().weak());
+            ui.label(RichText::new(t("Low-contrast text colors automatically fall back to a readable color.")).small().weak());
             ui.add_space(18.0);
-            preference_section(ui, "Component colors", xp);
-            ui.label(RichText::new("Optional overrides for controls, borders, tables and selection. Reset each color to keep the rice's original design.").small().weak());
+            preference_section(ui, t("Component colors"), xp);
+            ui.label(RichText::new(t("Optional overrides for controls, borders, tables and selection. Reset each color to keep the rice's original design.")).small().weak());
             let defaults = ui.visuals().clone();
             let components = &mut self.settings.components;
-            changed |= component_color_picker(ui, "Controls", &mut components.control, defaults.widgets.inactive.bg_fill);
-            changed |= component_color_picker(ui, "Hover", &mut components.hover, defaults.widgets.hovered.bg_fill);
-            changed |= component_color_picker(ui, "Borders", &mut components.border, defaults.widgets.inactive.bg_stroke.color);
-            changed |= component_color_picker(ui, "Table background", &mut components.table, defaults.extreme_bg_color);
-            changed |= component_color_picker(ui, "Selection", &mut components.selection, defaults.selection.bg_fill);
+            changed |= component_color_picker(ui, t("Controls"), &mut components.control, defaults.widgets.inactive.bg_fill);
+            changed |= component_color_picker(ui, t("Hover"), &mut components.hover, defaults.widgets.hovered.bg_fill);
+            changed |= component_color_picker(ui, t("Borders"), &mut components.border, defaults.widgets.inactive.bg_stroke.color);
+            changed |= component_color_picker(ui, t("Table background"), &mut components.table, defaults.extreme_bg_color);
+            changed |= component_color_picker(ui, t("Selection"), &mut components.selection, defaults.selection.bg_fill);
             ui.add_space(18.0);
-            preference_section(ui, "Process table", xp);
+            preference_section(ui, t("Process table"), xp);
             let mut frozen = self.frozen_sort_order.is_some();
-            if ui.checkbox(&mut frozen, "Freeze process order (this session)").on_hover_text("Ctrl+Shift+Space. Newly observed processes appear at the end; restarting resets the order.").changed() {
+            if ui.checkbox(&mut frozen, t("Freeze process order (this session)")).on_hover_text(t("Ctrl+Shift+Space. Newly observed processes appear at the end; restarting resets the order.")).changed() {
                 self.set_sort_frozen(frozen);
             }
-            changed |= ui.checkbox(&mut self.settings.show_io_column, "Show I/O rate (wide windows)").changed();
-            changed |= ui.checkbox(&mut self.settings.show_user_column, "Show user (wide windows)").changed();
+            changed |= ui.checkbox(&mut self.settings.show_io_column, t("Show I/O rate (wide windows)")).changed();
+            changed |= ui.checkbox(&mut self.settings.show_user_column, t("Show user (wide windows)")).changed();
             let mut row_height = self.settings.table_row_height.unwrap_or(if self.settings.density == Density::Compact { 26.0 } else { 34.0 });
-            if ui.add(egui::Slider::new(&mut row_height, 22.0..=48.0).text("Row height")).changed() {
+            if ui.add(egui::Slider::new(&mut row_height, 22.0..=48.0).text(t("Row height"))).changed() {
                 self.settings.table_row_height = Some(row_height);
                 changed = true;
             }
-            if self.settings.table_row_height.is_some() && ui.small_button("Use default row height").clicked() {
+            if self.settings.table_row_height.is_some() && ui.small_button(t("Use default row height")).clicked() {
                 self.settings.table_row_height = None;
                 changed = true;
             }
             ui.add_space(18.0);
-            preference_section(ui, "Process follow · this session", xp);
+            preference_section(ui, t("Process follow · this session"), xp);
             self.process_follow_controls(ui);
-            ui.label(RichText::new("Only a deliberately followed process is recorded. Its PID and start time must both match; samples are bounded to 120, and tracking stops after three missed samples. No file is written.").small().weak());
+            ui.label(RichText::new(t("Only a deliberately followed process is recorded. Its PID and start time must both match; samples are bounded to 120, and tracking stops after three missed samples. No file is written.")).small().weak());
             ui.add_space(18.0);
-            preference_section(ui, "Proportional memory · on demand", xp);
+            preference_section(ui, t("Proportional memory · on demand"), xp);
             self.pss_inspection_controls(ui);
             ui.add_space(18.0);
-            preference_section(ui, "Linux cgroup v2 · on demand", xp);
+            preference_section(ui, t("Linux cgroup v2 · on demand"), xp);
             self.cgroup_inspection_controls(ui);
             ui.add_space(18.0);
-            preference_section(ui, "GPU sensors · read only", xp);
+            preference_section(ui, t("GPU sensors · read only"), xp);
             self.gpu_telemetry_ui(ui);
             ui.add_space(18.0);
-            preference_section(ui, "Battery and external power · read only", xp);
+            preference_section(ui, t("Battery and external power · read only"), xp);
             self.power_telemetry_ui(ui);
             ui.add_space(18.0);
-            preference_section(ui, "Linux pressure stalls · PSI", xp);
+            preference_section(ui, t("Linux pressure stalls · PSI"), xp);
             self.pressure_telemetry_ui(ui);
             ui.add_space(18.0);
-            preference_section(ui, "Session-only history · explicit export", xp);
-            ui.label(RichText::new(format!("{} system samples visible to this Linux sampler held in RAM (maximum 120). Nothing is saved unless you explicitly export it. No PID, process name or command is included.", self.history.sampled_at_unix_ms.len())).small().weak());
+            preference_section(ui, t("Session-only history · explicit export"), xp);
+            ui.label(RichText::new(tf("{} system samples visible to this Linux sampler held in RAM (maximum 120). Nothing is saved unless you explicitly export it. No PID, process name or command is included.", &[&(self.history.sampled_at_unix_ms.len())])).small().weak());
             ui.horizontal_wrapped(|ui| {
-                ui.label("New CSV or JSON file");
+                ui.label(t("New CSV or JSON file"));
                 ui.add(egui::TextEdit::singleline(&mut self.history_export_path)
                     .desired_width(350.0).hint_text("/absolute/path/to/taskotto-session.csv"));
-                if ui.button("Export session history").clicked() {
+                if ui.button(t("Export session history")).clicked() {
                     let path = PathBuf::from(self.history_export_path.trim());
                     match history_export::write_new(&self.history, &path, self.settings.effective_refresh_ms()) {
-                        Ok(count) => self.notification = Some(format!("Exported {count} session samples: {}", path.display())),
-                        Err(error) => self.notification = Some(format!("Session export failed: {error}")),
+                        Ok(count) => self.notification = Some(tf("Exported {} session samples: {}", &[&(count), &(path.display())])),
+                        Err(error) => self.notification = Some(tf("Session export failed: {}", &[&(error)])),
                     }
                 }
             });
-            ui.label(RichText::new("The file is created with user-only permissions and never overwrites an existing path. Timestamps mark GUI receipt, not exact kernel read times; the interval is nominal. Containers may have restricted system visibility. Missing PSI is blank/null, not zero.").small().weak());
+            ui.label(RichText::new(t("The file is created with user-only permissions and never overwrites an existing path. Timestamps mark GUI receipt, not exact kernel read times; the interval is nominal. Containers may have restricted system visibility. Missing PSI is blank/null, not zero.")).small().weak());
             ui.add_space(18.0);
-            preference_section(ui, "Monitoring", xp);
-            changed |= ui.add(egui::Slider::new(&mut self.settings.refresh_ms, 500..=10_000).text("Refresh interval (ms)")).changed();
-            changed |= ui.checkbox(&mut self.settings.low_overhead, "Low-overhead mode (fewer samples, reduced motion)").changed();
+            preference_section(ui, t("Monitoring"), xp);
+            changed |= ui.add(egui::Slider::new(&mut self.settings.refresh_ms, 500..=10_000).text(t("Refresh interval (ms)"))).changed();
+            changed |= ui.checkbox(&mut self.settings.low_overhead, t("Low-overhead mode (fewer samples, reduced motion)")).changed();
             if self.settings.low_overhead {
-                ui.label(RichText::new(format!("Effective monitoring interval: {} ms (at least 3000 ms). Your configured interval is preserved when switching this off. All monitors and process actions remain available.", self.settings.effective_refresh_ms())).small().weak());
+                ui.label(RichText::new(tf("Effective monitoring interval: {} ms (at least 3000 ms). Your configured interval is preserved when switching this off. All monitors and process actions remain available.", &[&(self.settings.effective_refresh_ms())])).small().weak());
             }
-            changed |= ui.checkbox(&mut self.settings.only_my_processes, "Show only my processes").changed();
-            changed |= ui.checkbox(&mut self.settings.show_kernel_threads, "Show kernel threads").changed();
+            changed |= ui.checkbox(&mut self.settings.only_my_processes, t("Show only my processes")).changed();
+            changed |= ui.checkbox(&mut self.settings.show_kernel_threads, t("Show kernel threads")).changed();
             ui.add_space(12.0);
-            ui.label(RichText::new("The UI samples only while the application is open. Longer intervals reduce idle CPU use.").small().weak());
+            ui.label(RichText::new(t("The UI samples only while the application is open. Longer intervals reduce idle CPU use.")).small().weak());
             ui.add_space(18.0);
-            if ui.button("Reset to defaults").clicked() {
+            if ui.button(t("Reset to defaults")).clicked() {
                 self.ricepack_library.preview = None;
                 self.ricepack_library.editor_layout = None;
                 self.ricepack_library.editor_error = None;
@@ -1941,7 +1953,7 @@ impl TaskottoApp {
             }
             ui.add_space(10.0);
             if let Ok(path) = crate::config::config_file() {
-                ui.label(RichText::new(format!("Configuration: {}", path.display())).small().weak());
+                ui.label(RichText::new(tf("Configuration: {}", &[&(path.display())])).small().weak());
             }
         });
         if changed {
@@ -1951,29 +1963,29 @@ impl TaskottoApp {
 
     fn pressure_telemetry_ui(&self, ui: &mut egui::Ui) {
         let Some(snapshot) = &self.snapshot else {
-            ui.label(RichText::new("Pressure stalls: waiting for Linux system sample…").weak());
+            ui.label(RichText::new(t("Pressure stalls: waiting for Linux system sample…")).weak());
             return;
         };
         let pressure = &snapshot.pressure;
         if pressure.is_empty() {
             ui.label(
-                RichText::new("Kernel PSI counters unavailable in /proc/pressure.")
+                RichText::new(t("Kernel PSI counters unavailable in /proc/pressure."))
                     .small()
                     .weak(),
             );
             return;
         }
         ui.label(
-            RichText::new("Share of elapsed time that tasks waited for a resource")
+            RichText::new(t("Share of elapsed time that tasks waited for a resource"))
                 .small()
                 .weak(),
         );
         let rows = [
-            ("CPU · some stalled", pressure.cpu_some.as_ref()),
-            ("Memory · some stalled", pressure.memory_some.as_ref()),
-            ("Memory · full stalled", pressure.memory_full.as_ref()),
-            ("I/O · some stalled", pressure.io_some.as_ref()),
-            ("I/O · full stalled", pressure.io_full.as_ref()),
+            (t("CPU · some stalled"), pressure.cpu_some.as_ref()),
+            (t("Memory · some stalled"), pressure.memory_some.as_ref()),
+            (t("Memory · full stalled"), pressure.memory_full.as_ref()),
+            (t("I/O · some stalled"), pressure.io_some.as_ref()),
+            (t("I/O · full stalled"), pressure.io_full.as_ref()),
         ];
         if ui.available_width() < 700.0 {
             for (name, metric) in rows {
@@ -1984,15 +1996,18 @@ impl TaskottoApp {
                         metric.avg10_percent, metric.avg60_percent, metric.avg300_percent
                     ));
                     ui.label(
-                        RichText::new(format!(
-                            "Total {:.1}s",
-                            metric.total_stall_usec as f64 / 1_000_000.0
+                        RichText::new(tf(
+                            "Total {}s",
+                            &[&format!(
+                                "{:.1}",
+                                metric.total_stall_usec as f64 / 1_000_000.0
+                            )],
                         ))
                         .small()
                         .weak(),
                     );
                 } else {
-                    ui.label("Unavailable");
+                    ui.label(t("Unavailable"));
                 }
                 ui.add_space(4.0);
             }
@@ -2008,12 +2023,15 @@ impl TaskottoApp {
                                 "10s {:.2}% · 60s {:.2}% · 300s {:.2}%",
                                 metric.avg10_percent, metric.avg60_percent, metric.avg300_percent
                             ));
-                            ui.label(format!(
-                                "Total {:.1}s",
-                                metric.total_stall_usec as f64 / 1_000_000.0
+                            ui.label(tf(
+                                "Total {}s",
+                                &[&format!(
+                                    "{:.1}",
+                                    metric.total_stall_usec as f64 / 1_000_000.0
+                                )],
                             ));
                         } else {
-                            ui.label("Unavailable");
+                            ui.label(t("Unavailable"));
                             ui.label("—");
                         }
                         ui.end_row();
@@ -2024,7 +2042,7 @@ impl TaskottoApp {
         if self.history.psi_cpu_some.len() >= 2 {
             ui.add_space(8.0);
             ui.label(
-                RichText::new("CPU SOME · recent 10s rolling pressure samples")
+                RichText::new(t("CPU SOME · recent 10s rolling pressure samples"))
                     .small()
                     .strong(),
             );
@@ -2037,7 +2055,7 @@ impl TaskottoApp {
         if self.history.psi_memory_some.len() >= 2 || self.history.psi_memory_full.len() >= 2 {
             ui.add_space(8.0);
             ui.label(
-                RichText::new("Memory stalls · SOME accent / FULL teal")
+                RichText::new(t("Memory stalls · SOME accent / FULL teal"))
                     .small()
                     .strong(),
             );
@@ -2056,7 +2074,7 @@ impl TaskottoApp {
         if self.history.psi_io_some.len() >= 2 || self.history.psi_io_full.len() >= 2 {
             ui.add_space(8.0);
             ui.label(
-                RichText::new("I/O stalls · SOME accent / FULL teal")
+                RichText::new(t("I/O stalls · SOME accent / FULL teal"))
                     .small()
                     .strong(),
             );
@@ -2073,7 +2091,10 @@ impl TaskottoApp {
         if !hints.is_empty() {
             ui.add_space(10.0);
             ui.label(
-                RichText::new("Pressure investigation hints · hypotheses, not diagnoses").strong(),
+                RichText::new(t(
+                    "Pressure investigation hints · hypotheses, not diagnoses",
+                ))
+                .strong(),
             );
             for hint in hints {
                 ui.label(RichText::new(hint.label).strong());
@@ -2081,23 +2102,23 @@ impl TaskottoApp {
                 ui.label(RichText::new(hint.next_step).small().weak());
                 ui.add_space(5.0);
             }
-            ui.label(RichText::new("Conservative display thresholds: repeated readings across 8 consecutive samples, with supporting 60s pressure. These are not kernel alert limits or proof of cause; validate with a controlled workload.").small().weak());
+            ui.label(RichText::new(t("Conservative display thresholds: repeated readings across 8 consecutive samples, with supporting 60s pressure. These are not kernel alert limits or proof of cause; validate with a controlled workload.")).small().weak());
         }
         if self.history.psi_cpu_some.len() >= 2 {
-            ui.label(RichText::new("Each point is a kernel-provided rolling 10-second average at the GUI's sampling interval. Disconnected/missing measurements are not replaced with zero; trends do not prove causality.").small().weak());
+            ui.label(RichText::new(t("Each point is a kernel-provided rolling 10-second average at the GUI's sampling interval. Disconnected/missing measurements are not replaced with zero; trends do not prove causality.")).small().weak());
         }
-        ui.label(RichText::new("PSI is stalled-task time, not CPU usage, RAM usage, disk throughput or a diagnosis on its own. System-level CPU FULL is deliberately omitted; totals are cumulative since kernel start and may have different scopes in containers.").small().weak());
+        ui.label(RichText::new(t("PSI is stalled-task time, not CPU usage, RAM usage, disk throughput or a diagnosis on its own. System-level CPU FULL is deliberately omitted; totals are cumulative since kernel start and may have different scopes in containers.")).small().weak());
     }
 
     fn power_telemetry_ui(&self, ui: &mut egui::Ui) {
         let Some(snapshot) = &self.snapshot else {
-            ui.label(RichText::new("Power sensors: waiting for Linux system sample…").weak());
+            ui.label(RichText::new(t("Power sensors: waiting for Linux system sample…")).weak());
             return;
         };
         let power = &snapshot.power;
         if power.is_empty() {
             ui.label(
-                RichText::new("No power_supply battery or adapter sensors available.")
+                RichText::new(t("No power_supply battery or adapter sensors available."))
                     .small()
                     .weak(),
             );
@@ -2105,33 +2126,45 @@ impl TaskottoApp {
         }
         if let Some(online) = power.external_power_online {
             ui.label(if online {
-                "External power: connected"
+                t("External power: connected")
             } else {
-                "External power: disconnected"
+                t("External power: disconnected")
             });
         }
         for battery in &power.batteries {
-            ui.label(RichText::new(format!("Battery · {}", battery.name)).strong());
-            let unknown = || "Unavailable".to_owned();
+            ui.label(RichText::new(tf("Battery · {}", &[&(battery.name)])).strong());
+            let unknown = || t("Unavailable").to_owned();
             let rows = [
-                ("Status", battery.status.clone().unwrap_or_else(unknown)),
                 (
-                    "Charge",
+                    t("Status"),
+                    battery
+                        .status
+                        .as_deref()
+                        .map_or_else(unknown, battery_status),
+                ),
+                (
+                    t("Charge"),
                     battery
                         .capacity_percent
-                        .map(|value| format!("{value}%"))
+                        .map(|value| tf("{}%", &[&(value)]))
                         .unwrap_or_else(unknown),
                 ),
                 (
-                    "Stored energy",
+                    t("Stored energy"),
                     match (battery.energy_now_wh, battery.energy_full_wh) {
-                        (Some(now), Some(full)) => format!("{now:.1} / {full:.1} Wh"),
-                        (Some(now), None) => format!("{now:.1} Wh (full capacity unavailable)"),
+                        (Some(now), Some(full)) => tf(
+                            "{} / {} Wh",
+                            &[&format!("{:.1}", now), &format!("{:.1}", full)],
+                        ),
+                        (Some(now), None) => tf(
+                            "{} Wh (full capacity unavailable)",
+                            &[&format!("{:.1}", now)],
+                        ),
                         _ => unknown(),
                     },
                 ),
                 (
-                    "Power rate",
+                    t("Power rate"),
                     battery
                         .power_watts
                         .map(|value| format!("{value:.1} W"))
@@ -2150,19 +2183,19 @@ impl TaskottoApp {
                 });
             ui.add_space(8.0);
         }
-        ui.label(RichText::new("Linux energy fields use Wh, current capacity uses %. Charge-based sensors use different units and are never mislabeled as Wh. Missing hardware readings are not zero; no synthetic battery runtime is calculated.").small().weak());
+        ui.label(RichText::new(t("Linux energy fields use Wh, current capacity uses %. Charge-based sensors use different units and are never mislabeled as Wh. Missing hardware readings are not zero; no synthetic battery runtime is calculated.")).small().weak());
     }
 
     fn gpu_telemetry_ui(&self, ui: &mut egui::Ui) {
         let Some(snapshot) = &self.snapshot else {
-            ui.label(RichText::new("GPU sensors: waiting for Linux system sample…").weak());
+            ui.label(RichText::new(t("GPU sensors: waiting for Linux system sample…")).weak());
             return;
         };
         if snapshot.gpus.is_empty() {
             ui.label(
-                RichText::new(
+                RichText::new(t(
                     "No DRM GPU device found in /sys/class/drm (or sysfs is unavailable).",
-                )
+                ))
                 .small()
                 .weak(),
             );
@@ -2174,20 +2207,20 @@ impl TaskottoApp {
                     "{} · {} · {}",
                     gpu.card,
                     gpu.vendor,
-                    gpu.driver.as_deref().unwrap_or("driver unavailable")
+                    gpu.driver.as_deref().unwrap_or(t("driver unavailable"))
                 ))
                 .strong(),
             );
-            let unknown = || "Unavailable (driver capability)".to_string();
+            let unknown = || t("Unavailable (driver capability)").to_string();
             let fields = [
                 (
-                    "GPU busy",
+                    t("GPU busy"),
                     gpu.utilization_percent
-                        .map(|value| format!("{value}%"))
+                        .map(|value| tf("{}%", &[&(value)]))
                         .unwrap_or_else(unknown),
                 ),
                 (
-                    "VRAM used / total",
+                    t("VRAM used / total"),
                     match (gpu.vram_used_bytes, gpu.vram_total_bytes) {
                         (Some(used), Some(total)) => {
                             format!("{} / {}", format::bytes(used), format::bytes(total))
@@ -2196,19 +2229,19 @@ impl TaskottoApp {
                     },
                 ),
                 (
-                    "Temperature",
+                    t("Temperature"),
                     gpu.temperature_celsius
                         .map(|value| format!("{value:.1} °C"))
                         .unwrap_or_else(unknown),
                 ),
                 (
-                    "Power",
+                    t("Power"),
                     gpu.power_watts
                         .map(|value| format!("{value:.1} W"))
                         .unwrap_or_else(unknown),
                 ),
                 (
-                    "Core clock",
+                    t("Core clock"),
                     gpu.core_clock_mhz
                         .map(|value| format!("{value:.0} MHz"))
                         .unwrap_or_else(unknown),
@@ -2226,7 +2259,7 @@ impl TaskottoApp {
                 });
             ui.add_space(8.0);
         }
-        ui.label(RichText::new("AMDGPU exposes busy/VRAM and optional hwmon values; Intel/NVIDIA utilization requires a supported driver backend. Missing fields are not zero. Some AMD APU power sensors include CPU power.").small().weak());
+        ui.label(RichText::new(t("AMDGPU exposes busy/VRAM and optional hwmon values; Intel/NVIDIA utilization requires a supported driver backend. Missing fields are not zero. Some AMD APU power sensors include CPU power.")).small().weak());
     }
 
     fn cgroup_inspection_controls(&mut self, ui: &mut egui::Ui) {
@@ -2236,8 +2269,8 @@ impl TaskottoApp {
             .cgroup_inspection
             .as_ref()
             .is_some_and(|inspection| matches!(inspection.state, CgroupState::Loading(_)));
-        if ui.add_enabled(selected.is_some() && !loading, egui::Button::new("Inspect cgroup v2"))
-            .on_hover_text("Read selected PID's cgroup v2 resource counters once, asynchronously; no process/container control")
+        if ui.add_enabled(selected.is_some() && !loading, egui::Button::new(t("Inspect cgroup v2")))
+            .on_hover_text(t("Read selected PID's cgroup v2 resource counters once, asynchronously; no process/container control"))
             .clicked()
             && let Some(target) = selected
         {
@@ -2269,9 +2302,9 @@ impl TaskottoApp {
         };
         if selected != Some(inspection.target) {
             ui.label(
-                RichText::new(format!(
+                RichText::new(tf(
                     "Last inspection was for PID {} (different from selection)",
-                    inspection.target.0
+                    &[&(inspection.target.0)],
                 ))
                 .small()
                 .weak(),
@@ -2280,73 +2313,73 @@ impl TaskottoApp {
         match &inspection.state {
             CgroupState::Loading(_) => {
                 ui.spinner();
-                ui.label("Reading cgroup v2 counters…");
+                ui.label(t("Reading cgroup v2 counters…"));
             }
             CgroupState::Ready(Err(error)) => {
                 ui.label(
-                    RichText::new(format!("Cgroup unavailable: {error}"))
+                    RichText::new(tf("Cgroup unavailable: {}", &[&(error)]))
                         .small()
                         .weak(),
                 );
             }
             CgroupState::Ready(Ok(report)) => {
                 ui.label(
-                    RichText::new(format!("Cgroup: {}", report.path))
+                    RichText::new(tf("Cgroup: {}", &[&(report.path)]))
                         .small()
                         .strong(),
                 );
                 if !report.associations.is_empty() {
                     ui.label(
-                        RichText::new(
+                        RichText::new(t(
                             "Possible service / container associations · from path names only",
-                        )
+                        ))
                         .small()
                         .strong(),
                     );
                     for hint in &report.associations {
                         ui.label(format!("{}: {}", hint.category, hint.detail));
                     }
-                    ui.label(RichText::new("These are unverified cgroup naming conventions, NOT confirmed systemd/Flatpak/Docker/Podman identities. No runtime API, service control or container access is used.").small().weak());
+                    ui.label(RichText::new(t("These are unverified cgroup naming conventions, NOT confirmed systemd/Flatpak/Docker/Podman identities. No runtime API, service control or container access is used.")).small().weak());
                 }
                 let available_bytes = |value: Option<u64>| {
                     value
                         .map(format::bytes)
-                        .unwrap_or_else(|| "Unavailable".into())
+                        .unwrap_or_else(|| t("Unavailable").into())
                 };
                 let available_usec = |value: Option<u64>| {
                     value
                         .map(|us| format!("{:.2} s", us as f64 / 1_000_000.0))
-                        .unwrap_or_else(|| "Unavailable".into())
+                        .unwrap_or_else(|| t("Unavailable").into())
                 };
                 let limit = match report.memory_limit {
                     crate::monitor::cgroup::MemoryLimit::Bytes(bytes) => format::bytes(bytes),
-                    crate::monitor::cgroup::MemoryLimit::Unlimited => "No cgroup limit".into(),
-                    crate::monitor::cgroup::MemoryLimit::Unavailable => "Unavailable".into(),
+                    crate::monitor::cgroup::MemoryLimit::Unlimited => t("No cgroup limit").into(),
+                    crate::monitor::cgroup::MemoryLimit::Unavailable => t("Unavailable").into(),
                 };
                 let rows = [
                     (
-                        "CPU usage (cumulative)",
+                        t("CPU usage (cumulative)"),
                         available_usec(report.cpu_usage_usec),
                     ),
                     (
-                        "CPU throttle time",
+                        t("CPU throttle time"),
                         available_usec(report.cpu_throttled_usec),
                     ),
                     (
-                        "CPU throttle events",
+                        t("CPU throttle events"),
                         report
                             .cpu_throttled_events
                             .map(|v| v.to_string())
-                            .unwrap_or_else(|| "Unavailable".into()),
+                            .unwrap_or_else(|| t("Unavailable").into()),
                     ),
-                    ("Memory current", available_bytes(report.memory_bytes)),
-                    ("Memory max", limit),
+                    (t("Memory current"), available_bytes(report.memory_bytes)),
+                    (t("Memory max"), limit),
                     (
-                        "I/O read (cumulative)",
+                        t("I/O read (cumulative)"),
                         available_bytes(report.io_read_bytes),
                     ),
                     (
-                        "I/O written (cumulative)",
+                        t("I/O written (cumulative)"),
                         available_bytes(report.io_write_bytes),
                     ),
                 ];
@@ -2364,96 +2397,99 @@ impl TaskottoApp {
                     ui.add_space(8.0);
                     if let Some(rates) = crate::monitor::cgroup::compare_rates(earlier, report) {
                         let cpu = rates.cpu_core_percent.map_or_else(
-                            || "Unavailable".to_owned(),
-                            |percent| format!("{percent:.1}% of one logical core"),
+                            || t("Unavailable").to_owned(),
+                            |percent| tf("{}% of one logical core", &[&format!("{:.1}", percent)]),
                         );
                         let bytes_per_second = |value: Option<f64>| {
                             value.map_or_else(
-                                || "Unavailable".to_owned(),
+                                || t("Unavailable").to_owned(),
                                 |value| format!("{:.1} KiB/s", value / 1024.0),
                             )
                         };
                         ui.label(
-                            RichText::new(format!(
-                                "Between two explicit inspections ({:.2}s):",
-                                rates.elapsed_seconds
+                            RichText::new(tf(
+                                "Between two explicit inspections ({}s):",
+                                &[&format!("{:.2}", rates.elapsed_seconds)],
                             ))
                             .strong(),
                         );
-                        ui.label(format!(
-                            "CPU use: {cpu} · I/O read: {} · I/O write: {}",
-                            bytes_per_second(rates.io_read_bytes_per_second),
-                            bytes_per_second(rates.io_write_bytes_per_second)
+                        ui.label(tf(
+                            "CPU use: {} · I/O read: {} · I/O write: {}",
+                            &[
+                                &(cpu),
+                                &(bytes_per_second(rates.io_read_bytes_per_second)),
+                                &(bytes_per_second(rates.io_write_bytes_per_second)),
+                            ],
                         ));
                     } else {
-                        ui.label(RichText::new("Rates unavailable: group identity changed, a counter reset or less than 0.25 s elapsed.").small().weak());
+                        ui.label(RichText::new(t("Rates unavailable: group identity changed, a counter reset or less than 0.25 s elapsed.")).small().weak());
                     }
                 } else {
-                    ui.label(RichText::new("Re-inspect the same selected process to compare CPU/I/O rates without continuous background polling.").small().weak());
+                    ui.label(RichText::new(t("Re-inspect the same selected process to compare CPU/I/O rates without continuous background polling.")).small().weak());
                 }
                 ui.add_space(8.0);
-                ui.collapsing("Parent and immediate child cgroups · one-time snapshot", |ui| {
+                ui.collapsing(t("Parent and immediate child cgroups · one-time snapshot"), |ui| {
                     let show_neighbor = |ui: &mut egui::Ui,
                                          relation: &str,
                                          neighbor: &crate::monitor::cgroup::CgroupNeighbor| {
-                        ui.label(RichText::new(format!("{relation}: {}", neighbor.path)).strong());
-                        ui.label(format!(
-                            "CPU cumulative: {} · Memory current: {}",
-                            available_usec(neighbor.cpu_usage_usec),
-                            available_bytes(neighbor.memory_bytes)
-                        ));
+                        ui.label(RichText::new(tf("{}: {}", &[&(relation), &(neighbor.path)])).strong());
+                        ui.label(tf("CPU cumulative: {} · Memory current: {}", &[&(available_usec(neighbor.cpu_usage_usec)), &(available_bytes(neighbor.memory_bytes))]));
                     };
                     if let Some(parent) = &report.neighborhood.parent {
-                        show_neighbor(ui, "Parent", parent);
+                        show_neighbor(ui, t("Parent"), parent);
                     } else {
-                        ui.label(RichText::new("No accessible parent within this mounted hierarchy.").small().weak());
+                        ui.label(RichText::new(t("No accessible parent within this mounted hierarchy.")).small().weak());
                     }
                     match &report.neighborhood.children {
                         Some(children) if children.is_empty() => {
-                            ui.label("No immediate child cgroups observed.");
+                            ui.label(t("No immediate child cgroups observed."));
                         }
                         Some(children) => {
                             for child in children {
-                                show_neighbor(ui, "Child", child);
+                                show_neighbor(ui, t("Child"), child);
                             }
                         }
                         None => {
-                            ui.label("Child enumeration unavailable (permissions or hierarchy).");
+                            ui.label(t("Child enumeration unavailable (permissions or hierarchy)."));
                         }
                     }
                     if report.neighborhood.truncated {
-                        ui.label(RichText::new("Child list incomplete: inspected at most 128 entries and displayed at most 16 cgroups.").small().weak());
+                        ui.label(RichText::new(t("Child list incomplete: inspected at most 128 entries and displayed at most 16 cgroups.")).small().weak());
                     }
-                    ui.label(RichText::new("Each value is a separate, potentially nested cumulative cgroup counter. Parent and child values overlap and must never be summed. No process/container ownership is inferred from paths.").small().weak());
+                    ui.label(RichText::new(t("Each value is a separate, potentially nested cumulative cgroup counter. Parent and child values overlap and must never be summed. No process/container ownership is inferred from paths.")).small().weak());
                 });
                 if !report.pressure.is_empty() {
                     ui.add_space(8.0);
                     ui.label(
-                        RichText::new("Cgroup-local stalled-task pressure · actual PSI").strong(),
+                        RichText::new(t("Cgroup-local stalled-task pressure · actual PSI"))
+                            .strong(),
                     );
                     for (name, metric) in [
                         ("CPU SOME", report.pressure.cpu_some.as_ref()),
                         ("CPU FULL", report.pressure.cpu_full.as_ref()),
-                        ("Memory SOME", report.pressure.memory_some.as_ref()),
-                        ("Memory FULL", report.pressure.memory_full.as_ref()),
+                        (t("Memory SOME"), report.pressure.memory_some.as_ref()),
+                        (t("Memory FULL"), report.pressure.memory_full.as_ref()),
                         ("I/O SOME", report.pressure.io_some.as_ref()),
                         ("I/O FULL", report.pressure.io_full.as_ref()),
                     ] {
                         if let Some(metric) = metric {
-                            ui.label(format!(
-                                "{name} · 10s {:.2}% / 60s {:.2}% / 300s {:.2}% · total {:.2}s",
-                                metric.avg10_percent,
-                                metric.avg60_percent,
-                                metric.avg300_percent,
-                                metric.total_stall_usec as f64 / 1_000_000.0
+                            ui.label(tf(
+                                "{} · 10s {}% / 60s {}% / 300s {}% · total {}s",
+                                &[
+                                    &(name),
+                                    &format!("{:.2}", metric.avg10_percent),
+                                    &format!("{:.2}", metric.avg60_percent),
+                                    &format!("{:.2}", metric.avg300_percent),
+                                    &format!("{:.2}", metric.total_stall_usec as f64 / 1_000_000.0),
+                                ],
                             ));
                         }
                     }
-                    ui.label(RichText::new("Cgroup PSI reflects task stalls in this hierarchy, NOT host-wide PSI or CPU utilization. CPU FULL is meaningful for a cgroup even though Taskotto omits system-level CPU FULL. Unsupported controllers are not reported as 0.").small().weak());
+                    ui.label(RichText::new(t("Cgroup PSI reflects task stalls in this hierarchy, NOT host-wide PSI or CPU utilization. CPU FULL is meaningful for a cgroup even though Taskotto omits system-level CPU FULL. Unsupported controllers are not reported as 0.")).small().weak());
                 } else {
-                    ui.label(RichText::new("Cgroup-local PSI unavailable (kernel, permissions or controller support).").small().weak());
+                    ui.label(RichText::new(t("Cgroup-local PSI unavailable (kernel, permissions or controller support).")).small().weak());
                 }
-                ui.label(RichText::new("These are cumulative counters for this Linux cgroup, potentially including other processes and nested cgroups. They are not per-PID or container-API values; collection is a non-atomic snapshot.").small().weak());
+                ui.label(RichText::new(t("These are cumulative counters for this Linux cgroup, potentially including other processes and nested cgroups. They are not per-PID or container-API values; collection is a non-atomic snapshot.")).small().weak());
             }
         }
     }
@@ -2466,8 +2502,8 @@ impl TaskottoApp {
             .as_ref()
             .is_some_and(|inspection| matches!(inspection.state, PssState::Loading(_)));
         if ui
-            .add_enabled(selected.is_some() && !loading, egui::Button::new("Measure PSS now"))
-            .on_hover_text("Read selected process and observed descendants from /proc/*/smaps_rollup on a background worker. No persistent sampling.")
+            .add_enabled(selected.is_some() && !loading, egui::Button::new(t("Measure PSS now")))
+            .on_hover_text(t("Read selected process and observed descendants from /proc/*/smaps_rollup on a background worker. No persistent sampling."))
             .clicked()
             && let (Some(target), Some(snapshot)) = (selected, self.snapshot.clone())
         {
@@ -2488,9 +2524,9 @@ impl TaskottoApp {
         };
         if selected != Some(inspection.target) {
             ui.label(
-                RichText::new(format!(
+                RichText::new(tf(
                     "Last PSS inspection: PID {} (different from current selection)",
-                    inspection.target.0
+                    &[&(inspection.target.0)],
                 ))
                 .small()
                 .weak(),
@@ -2499,23 +2535,25 @@ impl TaskottoApp {
         match &inspection.state {
             PssState::Loading(_) => {
                 ui.spinner();
-                ui.label("Reading proportional memory asynchronously…");
+                ui.label(t("Reading proportional memory asynchronously…"));
             }
             PssState::Ready(Ok(report)) => {
                 if report.complete() {
-                    ui.label(format!(
+                    ui.label(tf(
                         "Observed tree PSS: {} across {} processes",
-                        format::bytes(report.proportional_bytes),
-                        report.observed
+                        &[
+                            &(format::bytes(report.proportional_bytes)),
+                            &(report.observed),
+                        ],
                     ));
                 } else {
-                    ui.label(format!("Incomplete PSS: {} from {} of {} observed processes; missing values unavailable (not zero)", format::bytes(report.proportional_bytes), report.readable, report.observed));
+                    ui.label(tf("Incomplete PSS: {} from {} of {} observed processes; missing values unavailable (not zero)", &[&(format::bytes(report.proportional_bytes)), &(report.readable), &(report.observed)]));
                 }
-                ui.label(RichText::new("PSS is each process's proportional share of its resident pages, not unique RAM owned by this tree. Memory maps may change during collection; permission restrictions and exiting PIDs can make results incomplete.").small().weak());
+                ui.label(RichText::new(t("PSS is each process's proportional share of its resident pages, not unique RAM owned by this tree. Memory maps may change during collection; permission restrictions and exiting PIDs can make results incomplete.")).small().weak());
             }
             PssState::Ready(Err(error)) => {
                 ui.label(
-                    RichText::new(format!("PSS unavailable: {error}"))
+                    RichText::new(tf("PSS unavailable: {}", &[&(error)]))
                         .small()
                         .weak(),
                 );
@@ -2536,14 +2574,14 @@ impl TaskottoApp {
                 .add_enabled(
                     selected.is_some(),
                     egui::Button::new(if following_selected {
-                        "Stop following"
+                        t("Stop following")
                     } else {
-                        "Follow selected process"
+                        t("Follow selected process")
                     }),
                 )
-                .on_hover_text(
+                .on_hover_text(t(
                     "Remember up to 120 live CPU and RSS samples for this exact Linux process",
-                )
+                ))
                 .clicked()
             {
                 self.history.process_follow = if following_selected {
@@ -2552,7 +2590,9 @@ impl TaskottoApp {
                     selected.as_ref().map(ProcessFollow::new)
                 };
             }
-            if self.history.process_follow.is_some() && ui.small_button("Clear history").clicked() {
+            if self.history.process_follow.is_some()
+                && ui.small_button(t("Clear history")).clicked()
+            {
                 self.history.process_follow = None;
             }
         });
@@ -2560,28 +2600,36 @@ impl TaskottoApp {
             return;
         };
         let state = if !follow.active {
-            "Ended: 3 missed samples (no automatic PID reattach)"
+            t("Ended: 3 missed samples (no automatic PID reattach)")
         } else if follow.missed > 0 {
-            "Temporarily unavailable: waiting for a matching sample"
+            t("Temporarily unavailable: waiting for a matching sample")
         } else {
-            "Following live process"
+            t("Following live process")
         };
         ui.label(
-            RichText::new(format!("{} · PID {} · {}", follow.name, follow.pid, state)).small(),
+            RichText::new(tf(
+                "{} · PID {} · {}",
+                &[&(follow.name), &(follow.pid), &(state)],
+            ))
+            .small(),
         );
         ui.horizontal_wrapped(|ui| {
-            ui.label("Show last");
+            ui.label(t("Show last"));
             for (duration, label) in [
-                (Some(30), "30 seconds"),
-                (Some(120), "2 minutes"),
-                (None, "All samples"),
+                (Some(30), t("30 seconds")),
+                (Some(120), t("2 minutes")),
+                (None, t("All samples")),
             ] {
                 ui.selectable_value(&mut follow.view_seconds, duration, label);
             }
         });
-        ui.label(RichText::new("Time windows are relative to the latest matching process sample; an ended process keeps its last measured history.").small().weak());
+        ui.label(RichText::new(t("Time windows are relative to the latest matching process sample; an ended process keeps its last measured history.")).small().weak());
         if follow.cpu.is_empty() {
-            ui.label(RichText::new("Waiting for the next sample…").small().weak());
+            ui.label(
+                RichText::new(t("Waiting for the next sample…"))
+                    .small()
+                    .weak(),
+            );
             return;
         }
         let accent = accent_color(&self.settings);
@@ -2595,7 +2643,7 @@ impl TaskottoApp {
         let positions = window_positions(&follow.sampled_at_unix_ms, follow.view_seconds);
         if cpu_values.is_empty() || mem_values.is_empty() {
             ui.label(
-                RichText::new("Timestamps unavailable for this history window.")
+                RichText::new(t("Timestamps unavailable for this history window."))
                     .small()
                     .weak(),
             );
@@ -2606,18 +2654,22 @@ impl TaskottoApp {
         let cpu_max = cpu_peak.max(100.0);
         let mem_max = mem_peak.max(1.0);
         let draw_cpu = |ui: &mut egui::Ui| {
-            ui.label(format!(
-                "CPU · latest {:.1}% · peak {:.1}%",
-                follow.cpu.back().unwrap_or(&0.0),
-                cpu_peak
+            ui.label(tf(
+                "CPU · latest {}% · peak {}%",
+                &[
+                    &format!("{:.1}", follow.cpu.back().unwrap_or(&0.0)),
+                    &format!("{:.1}", cpu_peak),
+                ],
             ));
             chart_with_positions(ui, &cpu_values, cpu_max, accent, positions.as_deref());
         };
         let draw_mem = |ui: &mut egui::Ui| {
-            ui.label(format!(
-                "RSS · latest {:.1} MiB · peak {:.1} MiB",
-                follow.rss_mib.back().unwrap_or(&0.0),
-                mem_peak
+            ui.label(tf(
+                "RSS · latest {} MiB · peak {} MiB",
+                &[
+                    &format!("{:.1}", follow.rss_mib.back().unwrap_or(&0.0)),
+                    &format!("{:.1}", mem_peak),
+                ],
             ));
             chart_with_positions(
                 ui,
@@ -2639,13 +2691,13 @@ impl TaskottoApp {
         }
         ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label("Export followed process");
+            ui.label(t("Export followed process"));
             ui.add(
                 egui::TextEdit::singleline(&mut follow.export_path)
                     .desired_width(330.0)
                     .hint_text("/absolute/path/to/process.csv"),
             );
-            if ui.button("Save CSV / JSON").clicked() {
+            if ui.button(t("Save CSV / JSON")).clicked() {
                 let path = PathBuf::from(follow.export_path.trim());
                 match history_export::write_process_new(
                     follow,
@@ -2653,50 +2705,53 @@ impl TaskottoApp {
                     self.settings.effective_refresh_ms(),
                 ) {
                     Ok(count) => {
-                        self.notification = Some(format!(
-                            "Exported {count} followed-process samples: {}",
-                            path.display()
+                        self.notification = Some(tf(
+                            "Exported {} followed-process samples: {}",
+                            &[&(count), &(path.display())],
                         ))
                     }
                     Err(error) => {
-                        self.notification = Some(format!("Process-follow export failed: {error}"))
+                        self.notification =
+                            Some(tf("Process-follow export failed: {}", &[&(error)]))
                     }
                 }
             }
         });
-        ui.label(RichText::new("Explicit export includes the selected PID and start ticks, CPU and RSS but no command/name. A new owner-readable file is created; existing files are never overwritten.").small().weak());
+        ui.label(RichText::new(t("Explicit export includes the selected PID and start ticks, CPU and RSS but no command/name. A new owner-readable file is created; existing files are never overwritten.")).small().weak());
     }
 
     fn confirmation_dialog(&mut self, ctx: &egui::Context) {
         let Some(pending) = &self.pending else { return };
         let mut cancel = false;
         let mut confirm = false;
-        egui::Window::new("Confirm process action")
+        egui::Window::new(t("Confirm process action"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.set_min_width(350.0);
-                ui.label(format!(
+                ui.label(tf(
                     "{} — PID {}",
-                    pending.target.name, pending.target.pid
+                    &[&(pending.target.name), &(pending.target.pid)],
                 ));
-                ui.label(format!("Action: {}", pending.action.label()));
+                ui.label(tf("Action: {}", &[&(pending.action.label())]));
                 ui.add_space(8.0);
                 if pending.action == SignalAction::ForceKill {
                     ui.colored_label(
                         Color32::from_rgb(220, 96, 86),
-                        "SIGKILL prevents the process from cleaning up or saving data.",
+                        t("SIGKILL prevents the process from cleaning up or saving data."),
                     );
                 } else if pending.action == SignalAction::Terminate {
-                    ui.label("SIGTERM gives the application a chance to exit gracefully.");
+                    ui.label(t(
+                        "SIGTERM gives the application a chance to exit gracefully.",
+                    ));
                 }
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(t("Cancel")).clicked() {
                         cancel = true;
                     }
-                    if ui.button("Confirm action").clicked() {
+                    if ui.button(t("Confirm action")).clicked() {
                         confirm = true;
                     }
                 });
@@ -2705,16 +2760,15 @@ impl TaskottoApp {
             if let Some(pending) = self.pending.take() {
                 match send_signal(&pending.target, pending.action) {
                     Ok(()) => {
-                        self.notification = Some(format!(
+                        self.notification = Some(tf(
                             "{} sent to PID {}",
-                            pending.action.label(),
-                            pending.target.pid
+                            &[&(pending.action.label()), &(pending.target.pid)],
                         ))
                     }
                     Err(err) => {
-                        self.notification = Some(format!(
-                            "Action failed for PID {}: {err}",
-                            pending.target.pid
+                        self.notification = Some(tf(
+                            "Action failed for PID {}: {}",
+                            &[&(pending.target.pid), &(err)],
                         ))
                     }
                 }
@@ -2731,7 +2785,7 @@ impl TaskottoApp {
         }
         let mut open = true;
         let mut run = false;
-        egui::Window::new("Create New Task")
+        egui::Window::new(t("Create New Task"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
@@ -2758,10 +2812,10 @@ impl TaskottoApp {
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.set_min_width(340.0);
-                ui.label("Type the name of a program or command to open.");
+                ui.label(t("Type the name of a program or command to open."));
                 ui.add_space(7.0);
                 ui.horizontal(|ui| {
-                    ui.label("Open:");
+                    ui.label(t("Open:"));
                     let response = ui.add(
                         egui::TextEdit::singleline(&mut self.new_task.command).desired_width(280.0),
                     );
@@ -2775,15 +2829,17 @@ impl TaskottoApp {
                     ui.colored_label(Color32::from_rgb(156, 65, 24), message);
                 }
                 ui.label(
-                    RichText::new("Runs as your current Linux user; no administrator elevation.")
-                        .small()
-                        .weak(),
+                    RichText::new(t(
+                        "Runs as your current Linux user; no administrator elevation.",
+                    ))
+                    .small()
+                    .weak(),
                 );
                 ui.horizontal(|ui| {
-                    if ui.button("Run").clicked() {
+                    if ui.button(t("Run")).clicked() {
                         run = true;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(t("Cancel")).clicked() {
                         self.new_task.open = false;
                     }
                 });
@@ -2795,7 +2851,7 @@ impl TaskottoApp {
                     self.new_task.error = None;
                     self.new_task.open = false;
                 }
-                Err(err) => self.new_task.error = Some(format!("Could not start task: {err}")),
+                Err(err) => self.new_task.error = Some(tf("Could not start task: {}", &[&(err)])),
             }
         } else {
             self.new_task.open &= open;
@@ -2856,7 +2912,7 @@ impl TaskottoApp {
                             Color32::from_rgb(226, 147, 74)
                         };
                         ui.colored_label(warning_color, message);
-                        if ui.small_button("Dismiss ×").clicked() {
+                        if ui.small_button(t("Dismiss ×")).clicked() {
                             self.notification = None;
                         }
                     });
@@ -3040,7 +3096,7 @@ fn compare_process_order(
 
 fn format_process_io(accessible: bool, value: u64, per_second: bool) -> String {
     if !accessible {
-        "Unavailable (permissions)".to_string()
+        t("Unavailable (permissions)").to_string()
     } else if per_second {
         format::rate(value)
     } else {
@@ -3048,16 +3104,28 @@ fn format_process_io(accessible: bool, value: u64, per_second: bool) -> String {
     }
 }
 
+/// Sysfs battery states, translated for display only.
+fn battery_status(status: &str) -> String {
+    match status {
+        "Charging" => t("Charging"),
+        "Discharging" => t("Discharging"),
+        "Full" => t("Full"),
+        "Not charging" => t("Not charging"),
+        _ => t("Unknown"),
+    }
+    .to_owned()
+}
+
 fn state_name(state: char) -> &'static str {
     match state {
-        'R' => "Running",
-        'S' => "Sleeping",
-        'D' => "Disk sleep",
-        'T' | 't' => "Stopped",
-        'Z' => "Zombie",
-        'I' => "Idle",
-        'X' | 'x' => "Dead",
-        _ => "Other",
+        'R' => t("Running"),
+        'S' => t("Sleeping"),
+        'D' => t("Disk sleep"),
+        'T' | 't' => t("Stopped"),
+        'Z' => t("Zombie"),
+        'I' => t("Idle"),
+        'X' | 'x' => t("Dead"),
+        _ => t("Other"),
     }
 }
 
@@ -3247,7 +3315,7 @@ fn component_color_picker(
             changed = true;
         }
         if ui
-            .add_enabled(destination.is_some(), egui::Button::new("Use preset"))
+            .add_enabled(destination.is_some(), egui::Button::new(t("Use preset")))
             .clicked()
         {
             *destination = None;
