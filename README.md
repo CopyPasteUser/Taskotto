@@ -1,30 +1,43 @@
 <div align="center">
 
-# 🍚 Taskotto
+<img src="assets/io.github.copypasteuser.taskotto.png" alt="Taskotto application icon" width="88">
+
+# Taskotto
 
 **A Linux task manager that fits your desktop.**
 
-Built in **Rust** for X11 and Wayland. Seven OS-inspired interfaces, custom RicePacks, and optional [RiceBowl](https://github.com/CopyPasteUser/Ricebowl) integration. No root daemon or desktop-shell dependency.
+Written in Rust (egui), with four desktop looks and your own RicePack designs. Follows the rice of
+[RiceBowl](https://github.com/CopyPasteUser/Ricebowl) and works fine without it. No root daemon.
 
-[**Download v1.0.0**](https://github.com/CopyPasteUser/Taskotto/releases/tag/v1.0.0) · [Screenshots](SCREENSHOT_GALLERY.md) · [RicePack guide](RICEPACK_FORMAT.md)
+[Features](#what-you-get) · [Install](#install) · [Screenshots](SCREENSHOT_GALLERY.md) ·
+[RicePack guide](RICEPACK_FORMAT.md) · [Release v1.0.0](https://github.com/CopyPasteUser/Taskotto/releases/tag/v1.0.0)
+
+**Linux** · **X11 and Wayland** · **MIT licensed**
 
 </div>
 
-| Frutiger Aero | Windows 10 |
+| Windows 10 | XP Luna |
 | :---: | :---: |
-| [![Frutiger Aero process view](assets/screenshots/taskotto-frutiger-aero-processes.png)](assets/screenshots/taskotto-frutiger-aero-processes.png) | [![Windows 10 process view](assets/screenshots/taskotto-win10-processes.png)](assets/screenshots/taskotto-win10-processes.png) |
+| [![Taskotto in the Windows 10 look](docs/screenshots/windows10.png)](docs/screenshots/windows10.png) | [![Taskotto in the XP Luna look](docs/screenshots/luna.png)](docs/screenshots/luna.png) |
+| **Meridian (macOS-like)** | **Phantom** |
+| [![Taskotto in the Meridian look](docs/screenshots/macos.png)](docs/screenshots/macos.png) | [![Taskotto in the Phantom look](docs/screenshots/phantom.png)](docs/screenshots/phantom.png) |
 
-[Explore all 52 real-data captures](SCREENSHOT_GALLERY.md), including Windows 98, Luna, Windows 7, ChromeOS, macOS and custom dashboards.
+<sub>Captures of the running app under RiceBowl, 22 December 2026, in an isolated test session.</sub>
 
 ## What you get
 
-- **Manage processes:** CPU, RAM and I/O, search, sorting, tree view and safe process actions with PID-reuse protection.
-- **Monitor Linux:** per-core CPU, memory, disk, network, pressure (PSI), and available GPU/battery sensors.
+- **Manage processes:** CPU, RAM and I/O, search, sorting, tree view and safe process actions that
+  notice when a PID was reused.
+- **Monitor Linux:** per-core CPU, memory, disk, network, pressure (PSI), and available GPU and
+  battery sensors.
 - **Inspect details:** cgroups, on-demand PSS, bounded history and CSV/JSON exports.
-- **Make it yours:** seven built-in looks, TOML RicePacks, layout editor and live theme reload.
-- **Keep it efficient:** adjustable refresh, optional low-overhead mode, bounded queues and no background service.
+- **Make it yours:** TOML RicePacks, a layout editor and live theme reload.
+- **Keep it efficient:** adjustable refresh, an optional low-overhead mode and no background service.
+- **English and German**, chosen from your session language.
 
-**Status:** `v1.0.0` is the stable release (9 November 2026). The `main` branch includes newer maintenance and performance improvements. Cross-desktop hardware checks and measured GUI memory benchmarks remain [documented follow-ups](QA.md).
+Four older looks (Windows 98, Windows 7, Frutiger Aero and ChromeOS) are no longer offered in the
+picker but still start with `--theme`. The [gallery](SCREENSHOT_GALLERY.md) has 52 earlier captures,
+including these looks and custom dashboards.
 
 ## Install
 
@@ -46,13 +59,19 @@ bash install.sh
 ## Run and customize
 
 ```bash
-taskotto --theme frutiger-aero
+taskotto --theme phantom
 taskotto --snapshot --json
 taskotto --check-ricepack examples/ricepacks/sea-glass.toml
 taskotto --ricepack examples/ricepacks/sea-glass.toml
 ```
 
-Run directly from source with `cargo run --release`, or select a RiceBowl-inspired style using `RICEBOWL_RICE=windows7 taskotto`. RicePacks are data-only and session overrides do not overwrite your saved theme. Process actions require confirmation and your normal Linux permissions.
+Run directly from source with `cargo run --release`, or select a RiceBowl-inspired style using `RICEBOWL_RICE=luna taskotto`. RicePacks are data-only and session overrides do not overwrite your saved theme. Process actions require confirmation and your normal Linux permissions.
+
+## Status
+
+`v1.0.0` is the stable release (9 November 2026). `main` adds the Phantom look, the German
+interface and later fixes. Checks on more desktops and hardware, and GUI memory benchmarks, are
+[still open](QA.md).
 
 ## Develop
 
@@ -63,3 +82,11 @@ cargo test --locked --all-targets
 ```
 
 [Performance & benchmarks](PERFORMANCE.md) · [Hardware QA](QA.md) · [Roadmap](ROADMAP.md) · [Release notes](RELEASE_1_0_0.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
+
+## Riceware
+
+Taskotto is part of the Riceware suite for [RiceBowl](https://github.com/CopyPasteUser/Ricebowl):
+[RiceField](https://github.com/CopyPasteUser/Ricefield) · [Ricepaper](https://github.com/CopyPasteUser/Ricepaper) · [RiceView](https://github.com/CopyPasteUser/Riceview) ·
+[RiceCalc](https://github.com/CopyPasteUser/Ricecalc) · [RiceBale](https://github.com/CopyPasteUser/Ricebale) · [RiceSack](https://github.com/CopyPasteUser/Ricesack)
+
+Taskotto is independent of Microsoft, Apple and Google.
