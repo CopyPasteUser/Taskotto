@@ -16,9 +16,9 @@ Written in Rust (egui), with four desktop looks and your own RicePack designs. F
 
 </div>
 
-| Windows 10 | XP Luna |
+| Cobalt | Luna |
 | :---: | :---: |
-| [![Taskotto in the Windows 10 look](docs/screenshots/windows10.png)](docs/screenshots/windows10.png) | [![Taskotto in the XP Luna look](docs/screenshots/luna.png)](docs/screenshots/luna.png) |
+| [![Taskotto in the Cobalt look](docs/screenshots/windows10.png)](docs/screenshots/windows10.png) | [![Taskotto in the Luna look](docs/screenshots/luna.png)](docs/screenshots/luna.png) |
 | **Meridian (macOS-like)** | **Phantom** |
 | [![Taskotto in the Meridian look](docs/screenshots/macos.png)](docs/screenshots/macos.png) | [![Taskotto in the Phantom look](docs/screenshots/phantom.png)](docs/screenshots/phantom.png) |
 
