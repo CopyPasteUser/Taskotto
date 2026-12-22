@@ -2,6 +2,16 @@
 
 Taskotto follows semantic versioning; hardware-dependent stable-release gates are explicit.
 
+## [1.1.0] — 2026-12-22
+
+- **New Phantom look** (black, white and red comic style) for every tab.
+- Windows 10 look rebuilt close to its original, with App history, Startup, Users and Services tabs; closer Activity Monitor look; own title bar per look.
+- German interface in German sessions.
+- Dark and light mode for the Windows 10 and macOS looks; Automatic follows the desktop while the window is open, and the look follows the active RiceBowl rice.
+- Readable dark text in the light frames of the Luna look.
+- Fewer memory allocations when sampling and listing processes.
+- The look picker offers only the finished looks.
+
 ## [1.0.0] — 2026-11-09
 
 - Published the first stable Taskotto release after the project owner approved it following several days of real-world use. This approval does not constitute a completed per-desktop test matrix or measured GUI resource baseline; the outstanding evidence is tracked in `ACCEPTANCE_1_0.md` and `PERFORMANCE.md`.

@@ -1,5 +1,11 @@
 # Taskotto release notes
 
+## 1.1.0 — 22 December 2026 (stable)
+
+New Phantom look, rebuilt Windows 10 look, German interface, live dark and
+light mode, and less memory traffic while sampling. The full list is in the
+[changelog](CHANGELOG.md). The hardware checks in [QA.md](QA.md) stay open.
+
 ## 1.0.0 — 9 November 2026 (stable)
 
 The project owner authorized the official stable 1.0 release after several days
