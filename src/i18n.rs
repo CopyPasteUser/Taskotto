@@ -2,6 +2,7 @@
 //! French, Spanish, Italian, Portuguese, Dutch and Polish cover core UI labels.
 
 use crate::config::Language;
+use riceware_core::language::{Lang, read_ricebowl_ui_language};
 use std::{
     collections::HashMap,
     fmt::Display,
@@ -11,117 +12,15 @@ use std::{
     },
 };
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u8)]
-enum Lang {
-    En = 0,
-    De = 1,
-    Ro = 2,
-    Fr = 3,
-    Es = 4,
-    It = 5,
-    Pt = 6,
-    Nl = 7,
-    Pl = 8,
-}
-
 const LANG_UNSET: u8 = 255;
 static ACTIVE_LANG: AtomicU8 = AtomicU8::new(LANG_UNSET);
-
-impl Lang {
-    fn from_u8(code: u8) -> Option<Self> {
-        match code {
-            0 => Some(Self::En),
-            1 => Some(Self::De),
-            2 => Some(Self::Ro),
-            3 => Some(Self::Fr),
-            4 => Some(Self::Es),
-            5 => Some(Self::It),
-            6 => Some(Self::Pt),
-            7 => Some(Self::Nl),
-            8 => Some(Self::Pl),
-            _ => None,
-        }
-    }
-
-    fn from_locale(locale: &str) -> Self {
-        let primary = locale.split(':').next().unwrap_or("");
-        let code = primary.split(['_', '-', '.', '@']).next().unwrap_or("");
-        if code.eq_ignore_ascii_case("de") {
-            Self::De
-        } else if code.eq_ignore_ascii_case("ro") {
-            Self::Ro
-        } else if code.eq_ignore_ascii_case("fr") {
-            Self::Fr
-        } else if code.eq_ignore_ascii_case("es") {
-            Self::Es
-        } else if code.eq_ignore_ascii_case("it") {
-            Self::It
-        } else if code.eq_ignore_ascii_case("pt") {
-            Self::Pt
-        } else if code.eq_ignore_ascii_case("nl") {
-            Self::Nl
-        } else if code.eq_ignore_ascii_case("pl") {
-            Self::Pl
-        } else {
-            Self::En
-        }
-    }
-}
-
-/// Safely read `$XDG_CONFIG_HOME/ricebowl/ui-language.json` (rejects symlinks & oversized files).
-pub fn read_ricebowl_ui_language() -> Option<String> {
-    use std::path::PathBuf;
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
-    let path = base.join("ricebowl").join("ui-language.json");
-    let meta = std::fs::symlink_metadata(&path).ok()?;
-    if !meta.file_type().is_file() || meta.len() > 1024 {
-        return None;
-    }
-    let text = std::fs::read_to_string(&path).ok()?;
-    if !text.contains("\"version\": 1") && !text.contains("\"version\":1") {
-        return None;
-    }
-    let (_, after) = text.split_once("\"language\"")?;
-    let after = after.trim_start().strip_prefix(':')?.trim_start();
-    let rest = after.strip_prefix('"')?;
-    let (code, _) = rest.split_once('"')?;
-    (code != "auto" && !code.is_empty()).then(|| code.to_owned())
-}
 
 fn resolve_with_prefs(
     setting: Language,
     var: impl Fn(&str) -> Option<String>,
     ricebowl_pref: Option<String>,
 ) -> Lang {
-    match setting {
-        Language::English => Lang::En,
-        Language::German => Lang::De,
-        Language::Romanian => Lang::Ro,
-        Language::French => Lang::Fr,
-        Language::Spanish => Lang::Es,
-        Language::Italian => Lang::It,
-        Language::Portuguese => Lang::Pt,
-        Language::Dutch => Lang::Nl,
-        Language::Polish => Lang::Pl,
-        Language::Auto => {
-            for key in ["LC_ALL", "LC_MESSAGES", "LANGUAGE"] {
-                if let Some(val) = var(key).filter(|v| !v.is_empty()) {
-                    return Lang::from_locale(&val);
-                }
-            }
-            if let Some(pref) = ricebowl_pref.filter(|v| !v.is_empty() && v != "auto") {
-                return Lang::from_locale(&pref);
-            }
-            if let Some(val) = var("LANG").filter(|v| !v.is_empty()) {
-                return Lang::from_locale(&val);
-            }
-            Lang::En
-        }
-    }
+    Lang::resolve_with_prefs(setting, var, ricebowl_pref)
 }
 
 /// The first non-empty of `LC_ALL`, `LC_MESSAGES`, `LANGUAGE`, `ui-language.json`, `LANG` decides.
@@ -231,6 +130,13 @@ static GERMAN: &[(&str, &str)] = &[
     ("Terminate (SIGTERM)", "Beenden (SIGTERM)"),
     ("Language", "Sprache"),
     ("partly English", "teilweise Englisch"),
+    ("Start", "Starten"),
+    ("Stop", "Stoppen"),
+    ("Restart", "Neu starten"),
+    ("Actions", "Aktionen"),
+    ("Your systemd user services · Start, Stop or Restart", "Ihre systemd-Benutzerdienste · Starten, Stoppen oder Neu starten"),
+    ("Service {} updated", "Dienst {} aktualisiert"),
+    ("Service action failed: {}", "Dienstaktion fehlgeschlagen: {}"),
     ("Force kill (SIGKILL)", "Beenden erzwingen (SIGKILL)"),
     ("Pause (SIGSTOP)", "Anhalten (SIGSTOP)"),
     ("Resume (SIGCONT)", "Fortsetzen (SIGCONT)"),

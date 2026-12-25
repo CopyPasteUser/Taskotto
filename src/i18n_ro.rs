@@ -949,4 +949,11 @@ pub(crate) const ROMANIAN: &[(&str, &str)] = &[
     ("Unavailable: Taskotto only lists systemd units and cannot start or stop them", "Indisponibil: Taskotto listează doar unitățile systemd și nu le poate porni sau opri"),
     ("Language", "Limbă"),
     ("partly English", "parțial în engleză"),
+    ("Start", "Pornește"),
+    ("Stop", "Oprește"),
+    ("Restart", "Repornește"),
+    ("Actions", "Acțiuni"),
+    ("Your systemd user services · Start, Stop or Restart", "Serviciile dvs. utilizator systemd · Pornește, Oprește sau Repornește"),
+    ("Service {} updated", "Serviciul {} a fost actualizat"),
+    ("Service action failed: {}", "Acțiunea asupra serviciului a eșuat: {}"),
 ];

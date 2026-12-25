@@ -4403,9 +4403,35 @@ pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                     &row.name,
                 );
                 if response.clicked() {
-                    selected = Some(id);
+                    selected = Some(id.clone());
                 }
-                response.on_hover_text(format!("{}.service · {}", row.name, row.description));
+                let unit_name = format!("{}.service", row.name);
+                let scope = if row.group == "User" {
+                    super::system::ServiceScope::User
+                } else {
+                    super::system::ServiceScope::System
+                };
+                response.context_menu(|ui| {
+                    for (lbl, act) in [
+                        (t("Start"), super::system::ServiceAction::Start),
+                        (t("Stop"), super::system::ServiceAction::Stop),
+                        (t("Restart"), super::system::ServiceAction::Restart),
+                    ] {
+                        if ui.button(lbl).clicked() {
+                            match super::system::run_service_action(&unit_name, scope, act) {
+                                Ok(()) => {
+                                    app.notification = Some(tf("Service {} updated", &[&unit_name]));
+                                    start_services_query(&shared, ui.ctx());
+                                }
+                                Err(err) => {
+                                    app.notification = Some(tf("Service action failed: {}", &[&err]));
+                                }
+                            }
+                            ui.close();
+                        }
+                    }
+                });
+                response.on_hover_text(format!("{unit_name} · {}", row.description));
             }
         });
     locked(&shared).services_selected = selected;

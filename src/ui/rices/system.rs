@@ -307,7 +307,7 @@ pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     });
     ui.label(
         RichText::new(t(
-            "Your systemd user services · read-only, not Windows services",
+            "Your systemd user services · Start, Stop or Restart",
         ))
         .small()
         .weak(),
@@ -333,13 +333,15 @@ pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         ));
         return;
     }
+    let mut refresh_needed = false;
+    let mut notify: Option<String> = None;
     egui::ScrollArea::both().show(ui, |ui| {
         egui::Grid::new("win10-services-table")
-            .num_columns(4)
+            .num_columns(5)
             .striped(true)
             .spacing([20.0, 8.0])
             .show(ui, |ui| {
-                for label in [t("Name"), t("Status"), t("State"), t("Description")] {
+                for label in [t("Name"), t("Status"), t("State"), t("Description"), t("Actions")] {
                     ui.label(RichText::new(label).strong());
                 }
                 ui.end_row();
@@ -348,10 +350,36 @@ pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                     ui.label(&entry.active);
                     ui.label(&entry.state);
                     ui.label(truncated(&entry.description, 80));
+                    ui.horizontal(|ui| {
+                        for (lbl, act) in [
+                            (t("Start"), ServiceAction::Start),
+                            (t("Stop"), ServiceAction::Stop),
+                            (t("Restart"), ServiceAction::Restart),
+                        ] {
+                            if ui.small_button(lbl).clicked() {
+                                match run_service_action(&entry.unit, ServiceScope::User, act) {
+                                    Ok(()) => {
+                                        notify = Some(tf("Service {} updated", &[&entry.unit]));
+                                        refresh_needed = true;
+                                    }
+                                    Err(err) => {
+                                        notify = Some(tf("Service action failed: {}", &[&err]));
+                                    }
+                                }
+                            }
+                        }
+                    });
                     ui.end_row();
                 }
             });
     });
+    if let Some(msg) = notify {
+        app.notification = Some(msg);
+    }
+    if refresh_needed {
+        app.system_pages.services = None;
+        app.system_pages.services_loading = None;
+    }
 }
 
 pub(super) fn poll_services(app: &mut TaskottoApp, ctx: &egui::Context) {
@@ -379,6 +407,73 @@ pub(super) fn poll_services(app: &mut TaskottoApp, ctx: &egui::Context) {
             Err(mpsc::TryRecvError::Empty) => {}
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ServiceAction {
+    Start,
+    Stop,
+    Restart,
+}
+
+impl ServiceAction {
+    fn verb(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Stop => "stop",
+            Self::Restart => "restart",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ServiceScope {
+    User,
+    System,
+}
+
+/// Strictly validate a systemd `.service` unit name before invoking `systemctl`.
+pub(super) fn validate_unit_name(unit: &str) -> Result<(), &'static str> {
+    if unit.is_empty() || unit.len() > 128 {
+        return Err("invalid unit name length");
+    }
+    if unit.starts_with('-') || !unit.ends_with(".service") {
+        return Err("unit must be a .service name and not start with '-'");
+    }
+    if !unit
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'@' | b'.' | b'_' | b'-' | b':'))
+    {
+        return Err("unit contains disallowed characters");
+    }
+    Ok(())
+}
+
+/// Execute `systemctl --user <verb> <unit>` (or `pkexec systemctl <verb> <unit>` for system scope).
+pub(super) fn run_service_action(
+    unit: &str,
+    scope: ServiceScope,
+    action: ServiceAction,
+) -> Result<(), String> {
+    validate_unit_name(unit).map_err(str::to_owned)?;
+    let output = match scope {
+        ServiceScope::User => SystemCommand::new("systemctl")
+            .args(["--user", action.verb(), unit])
+            .output(),
+        ServiceScope::System => SystemCommand::new("pkexec")
+            .args(["systemctl", action.verb(), unit])
+            .output(),
+    }
+    .map_err(|err| tf("Cannot execute systemctl: {}", &[&(err)]))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(if stderr.is_empty() {
+            format!("systemctl exited with {}", output.status)
+        } else {
+            stderr
+        });
+    }
+    Ok(())
 }
 
 fn query_user_services() -> Result<Vec<ServiceEntry>, String> {
@@ -485,5 +580,16 @@ mod tests {
     #[test]
     fn cpu_time_is_a_process_lifetime_not_periodic_rate() {
         assert_eq!(format_cpu_time(6150, 100.0), "00:01:01");
+    }
+
+    #[test]
+    fn validates_systemd_service_unit_names() {
+        assert!(validate_unit_name("mako.service").is_ok());
+        assert!(validate_unit_name("user@1000.service").is_ok());
+        assert!(validate_unit_name("-bad.service").is_err());
+        assert!(validate_unit_name("pipewire.service;rm -rf /").is_err());
+        assert!(validate_unit_name("../evil.service").is_err());
+        assert!(validate_unit_name("foo.timer").is_err());
+        assert!(validate_unit_name("").is_err());
     }
 }
