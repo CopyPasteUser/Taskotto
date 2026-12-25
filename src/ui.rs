@@ -458,6 +458,7 @@ pub struct TaskottoApp {
     /// The macOS segments fit into the toolbar this frame.
     mac_segments_in_toolbar: bool,
     ricepack_watcher: Option<RicePackWatcher>,
+    active_theme_watcher: Option<crate::active_theme::Watcher>,
     ricepack_library: RicePackLibraryUi,
 }
 
@@ -547,6 +548,7 @@ impl TaskottoApp {
             frame: rices::FrameState::default(),
             mac_segments_in_toolbar: false,
             ricepack_watcher: None,
+            active_theme_watcher: None,
             ricepack_library: RicePackLibraryUi {
                 source_path: startup_source,
                 ..RicePackLibraryUi::default()
@@ -572,17 +574,21 @@ impl TaskottoApp {
         self
     }
 
-    /// Re-reads the live RiceBowl rice when the window gains focus (no timer,
-    /// no polling) and re-applies the look only if it actually changed.
+    /// Re-reads the live RiceBowl rice on `active-theme.toml` / `.active-recipe`
+    /// filesystem events (0 idle wakeups) or window focus gain.
     fn follow_live_rice(&mut self, ctx: &egui::Context) {
+        if self.active_theme_watcher.is_none() {
+            self.active_theme_watcher = crate::active_theme::Watcher::start(ctx.clone());
+        }
+        let fs_changed = self
+            .active_theme_watcher
+            .as_ref()
+            .is_some_and(crate::active_theme::Watcher::take_changed);
         let focused = ctx.input(|input| input.viewport().focused).unwrap_or(false);
         let id = egui::Id::new("taskotto-live-rice-focus");
         let was_focused = ctx.data_mut(|data| data.get_temp::<bool>(id).unwrap_or(false));
-        if focused == was_focused {
-            return;
-        }
         ctx.data_mut(|data| data.insert_temp(id, focused));
-        if !focused {
+        if !fs_changed && (focused == was_focused || !focused) {
             return;
         }
         let user_pack = self.settings.launch_ricepack_name.is_some()
@@ -594,17 +600,49 @@ impl TaskottoApp {
             .ricepack_watcher
             .as_ref()
             .is_some_and(|watcher| watcher.forced_theme.is_some());
-        // Only a look that came from the environment/RiceBowl follows it; a
-        // look the user picked in Settings (which clears the marker) stays.
         let follows =
             self.settings.launch_theme_original.is_some() || self.settings.theme == Theme::System;
         if user_pack || pinned || !follows {
             return;
         }
-        let Some(theme) = crate::config::configured_theme() else {
+        let active = crate::active_theme::load();
+        let Some(theme) = active
+            .as_ref()
+            .and_then(|t| Theme::parse(&t.base_theme))
+            .or_else(crate::config::configured_theme)
+        else {
             return;
         };
-        if theme == self.settings.theme {
+        let mut changed = theme != self.settings.theme;
+        if let Some(t) = active.as_ref() {
+            if t.use_custom_palette {
+                let mode = if t.color_mode == "dark" {
+                    crate::config::ColorMode::Dark
+                } else {
+                    crate::config::ColorMode::Light
+                };
+                if self.settings.accent_hex.as_deref() != Some(t.palette.accent.as_str())
+                    || self.settings.surface_hex.as_deref() != Some(t.palette.surface.as_str())
+                    || self.settings.text_hex.as_deref() != Some(t.palette.text.as_str())
+                    || self.settings.corner_radius != Some(t.palette.corner_radius)
+                    || self.settings.color_mode != mode
+                {
+                    self.settings.accent_hex = Some(t.palette.accent.clone());
+                    self.settings.surface_hex = Some(t.palette.surface.clone());
+                    self.settings.text_hex = Some(t.palette.text.clone());
+                    self.settings.corner_radius = Some(t.palette.corner_radius);
+                    self.settings.color_mode = mode;
+                    changed = true;
+                }
+            } else if changed {
+                self.settings.accent_hex = None;
+                self.settings.surface_hex = None;
+                self.settings.text_hex = None;
+                self.settings.corner_radius = None;
+                self.settings.color_mode = crate::config::ColorMode::Auto;
+            }
+        }
+        if !changed {
             return;
         }
         self.settings.theme = theme;
@@ -3462,6 +3500,7 @@ mod tests {
             frame: rices::FrameState::default(),
             mac_segments_in_toolbar: false,
             ricepack_watcher: None,
+            active_theme_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
         let pids = |app: &TaskottoApp| {
@@ -3791,6 +3830,7 @@ mod tests {
             frame: rices::FrameState::default(),
             mac_segments_in_toolbar: false,
             ricepack_watcher: None,
+            active_theme_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
         let input = egui::RawInput {
@@ -3865,6 +3905,7 @@ mod tests {
                 next_check: Instant::now(),
                 last_error: None,
             }),
+            active_theme_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
 
@@ -3995,6 +4036,7 @@ mod tests {
             frame: rices::FrameState::default(),
             mac_segments_in_toolbar: false,
             ricepack_watcher: None,
+            active_theme_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
         for theme in Theme::ALL {
@@ -4072,6 +4114,7 @@ mod tests {
             frame: rices::FrameState::default(),
             mac_segments_in_toolbar: false,
             ricepack_watcher: None,
+            active_theme_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
         for theme in [Theme::XpLuna, Theme::Windows7, Theme::Windows10] {
@@ -4160,6 +4203,7 @@ mod tests {
             frame: rices::FrameState::default(),
             mac_segments_in_toolbar: false,
             ricepack_watcher: None,
+            active_theme_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
         assert_eq!(app.processes().len(), 1);
@@ -4272,6 +4316,7 @@ mod tests {
             frame: rices::FrameState::default(),
             mac_segments_in_toolbar: false,
             ricepack_watcher: None,
+            active_theme_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
         for layout in [LayoutMode::TopTabs, LayoutMode::Sidebar] {
@@ -4388,6 +4433,7 @@ mod tests {
             frame: rices::FrameState::default(),
             mac_segments_in_toolbar: false,
             ricepack_watcher: None,
+            active_theme_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
         for theme in [

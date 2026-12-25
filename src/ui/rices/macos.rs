@@ -1195,6 +1195,7 @@ mod tests {
             frame: super::FrameState::default(),
             mac_segments_in_toolbar: false,
             ricepack_watcher: None,
+            active_theme_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
         assert_eq!(column_value(Column::ReadRate, &process, &app), "N/A");

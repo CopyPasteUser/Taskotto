@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
 pub mod actions;
+pub mod active_theme;
 pub mod config;
 pub mod desktop;
 pub mod format;

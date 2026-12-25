@@ -429,6 +429,7 @@ fn generate_headless_ui_screenshots() {
             frame: rices::FrameState::default(),
             mac_segments_in_toolbar: false,
             ricepack_watcher: None,
+            active_theme_watcher: None,
             ricepack_library: RicePackLibraryUi::default(),
         };
         if file.contains("process-follow") {

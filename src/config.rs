@@ -587,6 +587,18 @@ pub(crate) fn detect_theme_from(
 }
 
 pub fn configured_theme() -> Option<Theme> {
+    for key in ["RICEBOWL_RICE", "RICEBOWL_THEME"] {
+        if let Ok(val) = env::var(key)
+            && let Some(theme) = Theme::parse(&val)
+        {
+            return Some(theme);
+        }
+    }
+    if let Some(active) = crate::active_theme::load()
+        && let Some(theme) = Theme::parse(&active.base_theme)
+    {
+        return Some(theme);
+    }
     detect_theme_from(
         |key| env::var(key).ok(),
         || read_active_recipe_at(&active_recipe_path()?),
