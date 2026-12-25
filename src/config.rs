@@ -227,10 +227,69 @@ impl ColorMode {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Language {
+    #[default]
+    Auto,
+    English,
+    German,
+    Romanian,
+    French,
+    Spanish,
+    Italian,
+    Portuguese,
+    Dutch,
+    Polish,
+}
+
+impl Language {
+    pub const ALL: [Self; 10] = [
+        Self::Auto,
+        Self::English,
+        Self::German,
+        Self::Romanian,
+        Self::French,
+        Self::Spanish,
+        Self::Italian,
+        Self::Portuguese,
+        Self::Dutch,
+        Self::Polish,
+    ];
+
+    pub const fn native_label(self) -> &'static str {
+        match self {
+            Self::Auto => "Automatic",
+            Self::English => "English",
+            Self::German => "Deutsch",
+            Self::Romanian => "Română",
+            Self::French => "Français",
+            Self::Spanish => "Español",
+            Self::Italian => "Italiano",
+            Self::Portuguese => "Português",
+            Self::Dutch => "Nederlands",
+            Self::Polish => "Polski",
+        }
+    }
+
+    pub const fn is_partial(self) -> bool {
+        matches!(
+            self,
+            Self::French
+                | Self::Spanish
+                | Self::Italian
+                | Self::Portuguese
+                | Self::Dutch
+                | Self::Polish
+        )
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Settings {
     pub theme: Theme,
+    pub language: Language,
     pub density: Density,
     pub sort_by: SortBy,
     pub descending: bool,
@@ -309,6 +368,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: Theme::System,
+            language: Language::Auto,
             density: Density::Comfortable,
             sort_by: SortBy::Cpu,
             descending: true,

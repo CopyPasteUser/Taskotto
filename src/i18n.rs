@@ -1,25 +1,143 @@
-//! UI translation: the English text is the key, one static table holds German.
-//! The language follows the session locale and is decided once.
+//! UI translation: English is the key; German and Romanian are complete.
+//! French, Spanish, Italian, Portuguese, Dutch and Polish cover core UI labels.
 
-use std::{collections::HashMap, fmt::Display, sync::OnceLock};
+use crate::config::Language;
+use std::{
+    collections::HashMap,
+    fmt::Display,
+    sync::{
+        OnceLock,
+        atomic::{AtomicU8, Ordering},
+    },
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
 enum Lang {
-    En,
-    De,
+    En = 0,
+    De = 1,
+    Ro = 2,
+    Fr = 3,
+    Es = 4,
+    It = 5,
+    Pt = 6,
+    Nl = 7,
+    Pl = 8,
 }
 
-/// The first non-empty of `LC_ALL`, `LC_MESSAGES`, `LANG` decides.
-fn resolve(var: impl Fn(&str) -> Option<String>) -> Lang {
-    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .find_map(|key| var(key).filter(|value| !value.is_empty()))
-        .unwrap_or_default();
-    if locale.starts_with("de") {
-        Lang::De
-    } else {
-        Lang::En
+const LANG_UNSET: u8 = 255;
+static ACTIVE_LANG: AtomicU8 = AtomicU8::new(LANG_UNSET);
+
+impl Lang {
+    fn from_u8(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::En),
+            1 => Some(Self::De),
+            2 => Some(Self::Ro),
+            3 => Some(Self::Fr),
+            4 => Some(Self::Es),
+            5 => Some(Self::It),
+            6 => Some(Self::Pt),
+            7 => Some(Self::Nl),
+            8 => Some(Self::Pl),
+            _ => None,
+        }
     }
+
+    fn from_locale(locale: &str) -> Self {
+        let primary = locale.split(':').next().unwrap_or("");
+        let code = primary.split(['_', '-', '.', '@']).next().unwrap_or("");
+        if code.eq_ignore_ascii_case("de") {
+            Self::De
+        } else if code.eq_ignore_ascii_case("ro") {
+            Self::Ro
+        } else if code.eq_ignore_ascii_case("fr") {
+            Self::Fr
+        } else if code.eq_ignore_ascii_case("es") {
+            Self::Es
+        } else if code.eq_ignore_ascii_case("it") {
+            Self::It
+        } else if code.eq_ignore_ascii_case("pt") {
+            Self::Pt
+        } else if code.eq_ignore_ascii_case("nl") {
+            Self::Nl
+        } else if code.eq_ignore_ascii_case("pl") {
+            Self::Pl
+        } else {
+            Self::En
+        }
+    }
+}
+
+/// Safely read `$XDG_CONFIG_HOME/ricebowl/ui-language.json` (rejects symlinks & oversized files).
+pub fn read_ricebowl_ui_language() -> Option<String> {
+    use std::path::PathBuf;
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+    let path = base.join("ricebowl").join("ui-language.json");
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    if !meta.file_type().is_file() || meta.len() > 1024 {
+        return None;
+    }
+    let text = std::fs::read_to_string(&path).ok()?;
+    if !text.contains("\"version\": 1") && !text.contains("\"version\":1") {
+        return None;
+    }
+    let (_, after) = text.split_once("\"language\"")?;
+    let after = after.trim_start().strip_prefix(':')?.trim_start();
+    let rest = after.strip_prefix('"')?;
+    let (code, _) = rest.split_once('"')?;
+    (code != "auto" && !code.is_empty()).then(|| code.to_owned())
+}
+
+fn resolve_with_prefs(
+    setting: Language,
+    var: impl Fn(&str) -> Option<String>,
+    ricebowl_pref: Option<String>,
+) -> Lang {
+    match setting {
+        Language::English => Lang::En,
+        Language::German => Lang::De,
+        Language::Romanian => Lang::Ro,
+        Language::French => Lang::Fr,
+        Language::Spanish => Lang::Es,
+        Language::Italian => Lang::It,
+        Language::Portuguese => Lang::Pt,
+        Language::Dutch => Lang::Nl,
+        Language::Polish => Lang::Pl,
+        Language::Auto => {
+            for key in ["LC_ALL", "LC_MESSAGES", "LANGUAGE"] {
+                if let Some(val) = var(key).filter(|v| !v.is_empty()) {
+                    return Lang::from_locale(&val);
+                }
+            }
+            if let Some(pref) = ricebowl_pref.filter(|v| !v.is_empty() && v != "auto") {
+                return Lang::from_locale(&pref);
+            }
+            if let Some(val) = var("LANG").filter(|v| !v.is_empty()) {
+                return Lang::from_locale(&val);
+            }
+            Lang::En
+        }
+    }
+}
+
+/// The first non-empty of `LC_ALL`, `LC_MESSAGES`, `LANGUAGE`, `ui-language.json`, `LANG` decides.
+#[cfg(test)]
+fn resolve(var: impl Fn(&str) -> Option<String>) -> Lang {
+    resolve_with_prefs(Language::Auto, var, None)
+}
+
+/// Update the live UI language immediately (used on startup and in Preferences / Options).
+pub fn set_language(setting: Language) {
+    let resolved = resolve_with_prefs(
+        setting,
+        |key| std::env::var(key).ok(),
+        read_ricebowl_ui_language(),
+    );
+    ACTIVE_LANG.store(resolved as u8, Ordering::Relaxed);
 }
 
 fn current() -> Lang {
@@ -27,21 +145,61 @@ fn current() -> Lang {
     if cfg!(test) {
         return Lang::En;
     }
-    static LANG: OnceLock<Lang> = OnceLock::new();
-    *LANG.get_or_init(|| resolve(|key| std::env::var(key).ok()))
+    if let Some(lang) = Lang::from_u8(ACTIVE_LANG.load(Ordering::Relaxed)) {
+        return lang;
+    }
+    let resolved = resolve_with_prefs(
+        Language::Auto,
+        |key| std::env::var(key).ok(),
+        read_ricebowl_ui_language(),
+    );
+    ACTIVE_LANG.store(resolved as u8, Ordering::Relaxed);
+    resolved
 }
 
-fn lookup(lang: Lang, source: &'static str) -> &'static str {
-    if lang == Lang::En {
-        return source;
+/// Format a menu / combo label for a `Language` variant using native names + `(partly English)`.
+pub fn language_menu_label(setting: Language) -> String {
+    if setting == Language::Auto {
+        t("Automatic").to_owned()
+    } else if setting.is_partial() {
+        format!("{} ({})", setting.native_label(), t("partly English"))
+    } else {
+        setting.native_label().to_owned()
     }
-    // Looked up for every label of every frame, so not a walk over the table.
-    static INDEX: OnceLock<HashMap<&str, &str>> = OnceLock::new();
-    INDEX
-        .get_or_init(|| GERMAN.iter().copied().collect())
+}
+
+fn lookup_map(
+    cell: &'static OnceLock<HashMap<&'static str, &'static str>>,
+    table: &'static [(&'static str, &'static str)],
+    source: &'static str,
+) -> &'static str {
+    cell.get_or_init(|| table.iter().copied().collect())
         .get(source)
         .copied()
         .unwrap_or(source)
+}
+
+fn lookup(lang: Lang, source: &'static str) -> &'static str {
+    static DE_INDEX: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    static RO_INDEX: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    static FR_INDEX: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    static ES_INDEX: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    static IT_INDEX: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    static PT_INDEX: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    static NL_INDEX: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    static PL_INDEX: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+
+    match lang {
+        Lang::En => source,
+        Lang::De => lookup_map(&DE_INDEX, GERMAN, source),
+        Lang::Ro => lookup_map(&RO_INDEX, crate::i18n_ro::ROMANIAN, source),
+        Lang::Fr => lookup_map(&FR_INDEX, crate::i18n_eu::FRENCH, source),
+        Lang::Es => lookup_map(&ES_INDEX, crate::i18n_eu::SPANISH, source),
+        Lang::It => lookup_map(&IT_INDEX, crate::i18n_eu::ITALIAN, source),
+        Lang::Pt => lookup_map(&PT_INDEX, crate::i18n_eu::PORTUGUESE, source),
+        Lang::Nl => lookup_map(&NL_INDEX, crate::i18n_eu::DUTCH, source),
+        Lang::Pl => lookup_map(&PL_INDEX, crate::i18n_eu::POLISH, source),
+    }
 }
 
 /// Replace each `{}` of the template with the next argument.
@@ -71,6 +229,8 @@ pub fn tf(template: &'static str, args: &[&dyn Display]) -> String {
 #[rustfmt::skip]
 static GERMAN: &[(&str, &str)] = &[
     ("Terminate (SIGTERM)", "Beenden (SIGTERM)"),
+    ("Language", "Sprache"),
+    ("partly English", "teilweise Englisch"),
     ("Force kill (SIGKILL)", "Beenden erzwingen (SIGKILL)"),
     ("Pause (SIGSTOP)", "Anhalten (SIGSTOP)"),
     ("Resume (SIGCONT)", "Fortsetzen (SIGCONT)"),
@@ -1119,5 +1279,41 @@ mod tests {
             Lang::En
         );
         assert_eq!(with(&[]), Lang::En);
+        assert_eq!(with(&[("LANG", "debug")]), Lang::En);
+        assert_eq!(with(&[("LANGUAGE", "ro:en")]), Lang::Ro);
+        assert_eq!(
+            resolve_with_prefs(Language::Auto, |_| None, Some("fr".to_owned())),
+            Lang::Fr
+        );
+        assert_eq!(
+            resolve_with_prefs(Language::Auto, |k| (k == "LANGUAGE").then(|| "de:en".to_owned()), Some("es".to_owned())),
+            Lang::De
+        );
+        assert_eq!(lookup(Lang::Fr, "partly English"), "partiellement en anglais");
+        assert_eq!(lookup(Lang::Es, "Language"), "Idioma");
+    }
+
+    #[test]
+    fn romanian_covers_all_german_keys_without_cedillas() {
+        let ro_map: HashMap<&str, &str> = crate::i18n_ro::ROMANIAN.iter().copied().collect();
+        let mut seen = HashSet::new();
+        for (english, _) in crate::i18n_ro::ROMANIAN {
+            assert!(seen.insert(english), "duplicate RO key {english}");
+        }
+        for (english, _) in GERMAN {
+            let ro = ro_map
+                .get(english)
+                .unwrap_or_else(|| panic!("missing RO for {english:?}"));
+            assert!(!ro.trim().is_empty(), "empty RO for {english:?}");
+            assert_eq!(
+                english.matches("{}").count(),
+                ro.matches("{}").count(),
+                "placeholder mismatch in RO for {english:?}"
+            );
+            assert!(
+                !ro.chars().any(|c| matches!(c, 'ş' | 'ţ' | 'Ş' | 'Ţ')),
+                "cedilla in RO for {english:?}: {ro:?}"
+            );
+        }
     }
 }

@@ -300,6 +300,7 @@ fn run() -> Result<(), String> {
     if let Some(ms) = refresh_ms {
         settings.refresh_ms = ms;
     }
+    taskotto::i18n::set_language(settings.language);
     let classic98 = settings.theme == Theme::Windows98;
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()

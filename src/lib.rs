@@ -6,6 +6,8 @@ pub mod config;
 pub mod desktop;
 pub mod format;
 pub mod i18n;
+mod i18n_eu;
+mod i18n_ro;
 pub mod layout;
 pub mod monitor;
 pub mod ricepack;

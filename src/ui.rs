@@ -1844,6 +1844,24 @@ impl TaskottoApp {
                     });
             });
             ui.horizontal(|ui| {
+                ui.label(t("Language"));
+                let selected_label = crate::i18n::language_menu_label(self.settings.language);
+                egui::ComboBox::from_id_salt("language-choice")
+                    .selected_text(selected_label)
+                    .show_ui(ui, |ui| {
+                        for lang in crate::config::Language::ALL {
+                            let label = crate::i18n::language_menu_label(lang);
+                            if ui
+                                .selectable_value(&mut self.settings.language, lang, label)
+                                .changed()
+                            {
+                                crate::i18n::set_language(lang);
+                                changed = true;
+                            }
+                        }
+                    });
+            });
+            ui.horizontal(|ui| {
                 ui.label(t("Density"));
                 changed |= ui.radio_value(&mut self.settings.density, Density::Compact, t("Compact")).changed();
                 changed |= ui.radio_value(&mut self.settings.density, Density::Comfortable, t("Comfortable")).changed();

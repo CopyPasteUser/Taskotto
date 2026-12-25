@@ -108,6 +108,20 @@ pub(super) fn menus(app: &mut TaskottoApp, ui: &mut egui::Ui, ctx: &egui::Contex
                 }
             }
         });
+        ui.menu_button(t("Language"), |ui| {
+            for lang in crate::config::Language::ALL {
+                let label = crate::i18n::language_menu_label(lang);
+                if ui
+                    .selectable_label(app.settings.language == lang, label)
+                    .clicked()
+                {
+                    app.settings.language = lang;
+                    crate::i18n::set_language(lang);
+                    app.save_preferences(ctx);
+                    ui.close();
+                }
+            }
+        });
     });
     ui.menu_button(title(t("View")), |ui| {
         if ui.button(t("Find processes…    Ctrl+F")).clicked() {
