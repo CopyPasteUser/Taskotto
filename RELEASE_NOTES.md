@@ -1,5 +1,11 @@
 # Taskotto release notes
 
+## 1.2.0 — 30 December 2026 (stable)
+
+GPU usage in every look, and sizes in MiB or GiB in the Luna, Windows 98 and
+Windows 7 looks. The full list is in the [changelog](CHANGELOG.md). The load of an
+AMD card has not been checked on a real card yet.
+
 ## 1.1.0 — 22 December 2026 (stable)
 
 New Phantom look, rebuilt Windows 10 look, German interface, live dark and
