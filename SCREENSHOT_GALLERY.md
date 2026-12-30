@@ -2,7 +2,7 @@
 
 [Back to Taskotto](README.md) · [Capture notes](SCREENSHOTS.md) · [Fidelity limits](RICE_FIDELITY.md)
 
-52 headless screenshots of real Taskotto renders using Linux `/proc` data. The gallery includes the seven built-in styles and data-driven custom screens; it does not replace physical desktop acceptance.
+55 headless screenshots of real Taskotto renders using Linux `/proc` data. The gallery includes the seven built-in styles and data-driven custom screens; it does not replace physical desktop acceptance.
 
 ### Frutiger Aero
 
@@ -77,8 +77,14 @@
 | [![Windows 10: Users](assets/screenshots/taskotto-win10-users.png)](assets/screenshots/taskotto-win10-users.png) | [![Windows 10: Details](assets/screenshots/taskotto-win10-details.png)](assets/screenshots/taskotto-win10-details.png) |
 | **Services** | **Vertical navigation** |
 | [![Windows 10: Services](assets/screenshots/taskotto-win10-services.png)](assets/screenshots/taskotto-win10-services.png) | [![Windows 10: Vertical navigation](assets/screenshots/taskotto-win10-vertical.png)](assets/screenshots/taskotto-win10-vertical.png) |
-| **Indigo RicePack: custom heatmap** | |
-| [![Windows 10: Indigo RicePack dark process table and accurate CPU/memory heatmap](assets/screenshots/taskotto-win10-indigo-ricepack.png)](assets/screenshots/taskotto-win10-indigo-ricepack.png) | |
+| **Indigo RicePack: custom heatmap** | **GPU** |
+| [![Windows 10: Indigo RicePack dark process table and accurate CPU/memory heatmap](assets/screenshots/taskotto-win10-indigo-ricepack.png)](assets/screenshots/taskotto-win10-indigo-ricepack.png) | [![Windows 10: GPU usage](assets/screenshots/taskotto-win10-gpu.png)](assets/screenshots/taskotto-win10-gpu.png) |
+
+### Phantom
+
+| **Performance** | |
+| :---: | :---: |
+| [![Phantom: Performance with GPU usage](assets/screenshots/taskotto-phantom-performance.png)](assets/screenshots/taskotto-phantom-performance.png) | |
 
 ### macOS Activity Monitor
 
@@ -102,10 +108,10 @@
 | **Comparison Studio · shared axes** | |
 | [![Comparison Studio RicePack: actual CPU and RAM percentages, network RX/TX and disk read/write histories with visibly labeled shared scales](assets/screenshots/taskotto-comparison-studio.png)](assets/screenshots/taskotto-comparison-studio.png) | |
 
-### System monitor · process follow
+### System monitor
 
-| **Process inspector · session CPU/RSS history** | |
+| **Process inspector · session CPU/RSS history** | **Performance** |
 | :---: | :---: |
-| [![Taskotto system process inspector follows a real Linux sleep PID, with bounded CPU and RSS sample graphs](assets/screenshots/taskotto-system-process-follow.png)](assets/screenshots/taskotto-system-process-follow.png) | |
+| [![Taskotto system process inspector follows a real Linux sleep PID, with bounded CPU and RSS sample graphs](assets/screenshots/taskotto-system-process-follow.png)](assets/screenshots/taskotto-system-process-follow.png) | [![System: Performance with GPU usage](assets/screenshots/taskotto-system-performance.png)](assets/screenshots/taskotto-system-performance.png) |
 
-*All 52 images above are headless Taskotto egui renders using live Linux `/proc`; the capture environment exposes few processes. The editor, Aero Lagoon, Nightshift, Nocturne, Dusk, Midnight, Indigo, Violet, Diagnostic Studio and Comparison Studio captures are actual Taskotto renders (the designer is an in-session draft; the others use bundled RicePacks). These client-only renders intentionally omit RiceBowl's native window frame. [Capture provenance and reproduction](SCREENSHOTS.md) · [Fidelity boundaries](RICE_FIDELITY.md). Native X11/Wayland verification remains pending.*
+*All 55 images above are headless Taskotto egui renders using live Linux `/proc`; the capture environment exposes few processes. The editor, Aero Lagoon, Nightshift, Nocturne, Dusk, Midnight, Indigo, Violet, Diagnostic Studio and Comparison Studio captures are actual Taskotto renders (the designer is an in-session draft; the others use bundled RicePacks). These client-only renders intentionally omit RiceBowl's native window frame. [Capture provenance and reproduction](SCREENSHOTS.md) · [Fidelity boundaries](RICE_FIDELITY.md). Native X11/Wayland verification remains pending.*

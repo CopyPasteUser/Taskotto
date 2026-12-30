@@ -11,7 +11,7 @@ fn readme_linked_screenshots_gallery_contains_every_capture() {
     );
     let gallery = include_str!("../SCREENSHOT_GALLERY.md");
     assert!(
-        gallery.contains("52 headless screenshots"),
+        gallery.contains("55 headless screenshots"),
         "gallery must describe the exact number of captured screens"
     );
     let files = std::fs::read_dir(root.join("assets/screenshots"))
@@ -21,7 +21,7 @@ fn readme_linked_screenshots_gallery_contains_every_capture() {
         .collect::<Vec<_>>();
     assert_eq!(
         files.len(),
-        52,
+        55,
         "expected all historical views, designer scene and new declarative design capture"
     );
     for file in files {

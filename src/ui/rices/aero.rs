@@ -262,8 +262,11 @@ pub(super) fn processes(app: &mut TaskottoApp, ui: &mut egui::Ui) {
         ui,
         t("PROCESS GARDEN"),
         t("Every little thing that's running."),
-        cpu,
-        memory,
+        [
+            cpu,
+            memory,
+            app.snapshot.as_ref().and_then(|s| s.gpu_percent()),
+        ],
         accent,
         palette,
     );
@@ -541,8 +544,11 @@ pub(super) fn performance(app: &TaskottoApp, ui: &mut egui::Ui) {
         ui,
         t("SYSTEM VITALS"),
         t("A breath of fresh data, every second."),
-        Some(s.cpu_percent),
-        Some(s.memory.used_fraction() * 100.0),
+        [
+            Some(s.cpu_percent),
+            Some(s.memory.used_fraction() * 100.0),
+            s.gpu_percent(),
+        ],
         accent,
         palette,
     );
@@ -604,6 +610,14 @@ pub(super) fn performance(app: &TaskottoApp, ui: &mut egui::Ui) {
                 max: graph_max(&app.history.received, &app.history.sent),
                 colors: [SKY, LEAF],
             },
+            ChartPanel {
+                title: t("GPU ACTIVITY"),
+                detail: gpu_summary(s),
+                primary: &app.history.gpu,
+                secondary: None,
+                max: 100.0,
+                colors: [AQUA, accent],
+            },
         ];
         if wide {
             ui.columns(2, |columns| {
@@ -614,7 +628,7 @@ pub(super) fn performance(app: &TaskottoApp, ui: &mut egui::Ui) {
                         175.0 * app.settings.chart_scale,
                         palette,
                     );
-                    if index < 2 {
+                    if index + 2 < panels.len() {
                         columns[index % 2].add_space(12.0);
                     }
                 }
@@ -652,8 +666,7 @@ pub(super) fn networking(app: &TaskottoApp, ui: &mut egui::Ui) {
         ui,
         t("CONNECTED WORLD"),
         t("Follow the flow of information."),
-        None,
-        None,
+        [None; 3],
         accent,
         palette,
     );
@@ -682,8 +695,7 @@ fn hero(
     ui: &mut egui::Ui,
     title: &str,
     subtitle: &str,
-    cpu: Option<f32>,
-    memory: Option<f32>,
+    [cpu, memory, gpu]: [Option<f32>; 3],
     accent: Color32,
     palette: AeroPalette,
 ) {
@@ -750,6 +762,16 @@ fn hero(
         Stroke::new(3.0_f32, accent),
     );
     if width >= 710.0 {
+        if let Some(gpu) = gpu {
+            meter(
+                ui,
+                Pos2::new(rect.right() - 295.0, rect.center().y),
+                37.0,
+                gpu,
+                Color32::from_rgb(228, 142, 44),
+                "GPU",
+            );
+        }
         if let Some(cpu) = cpu {
             meter(
                 ui,

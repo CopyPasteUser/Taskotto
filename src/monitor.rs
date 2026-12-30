@@ -97,6 +97,19 @@ pub struct TreeSummary {
 }
 
 impl Snapshot {
+    /// The card shown in overviews: the busiest measured one, else the first.
+    pub fn main_gpu(&self) -> Option<&Gpu> {
+        self.gpus
+            .iter()
+            .rev()
+            .max_by_key(|gpu| gpu.utilization_percent)
+    }
+
+    /// Load of `main_gpu`; None when no driver reports one.
+    pub fn gpu_percent(&self) -> Option<f32> {
+        self.main_gpu()?.utilization_percent.map(f32::from)
+    }
+
     pub fn tree_summary(&self, root_pid: i32, root_start_ticks: u64) -> Option<TreeSummary> {
         let processes = self
             .processes
@@ -196,6 +209,7 @@ impl ProcessMetadata {
 pub struct Monitor {
     previous: Option<Sample>,
     metadata: HashMap<i32, ProcessMetadata>,
+    gpu: gpu::Sampler,
 }
 
 impl Monitor {
@@ -296,6 +310,13 @@ impl Monitor {
             io,
             processes: counters,
         });
+        let my_uid = unsafe { libc::geteuid() };
+        let gpus = self.gpu.sample(
+            processes
+                .iter()
+                .filter(|process| process.user_id == my_uid)
+                .map(|process| process.pid),
+        );
         Ok(Snapshot {
             cpu_percent,
             cores_percent,
@@ -304,7 +325,7 @@ impl Monitor {
             uptime_seconds,
             processes,
             logical_cpus,
-            gpus: gpu::sample(),
+            gpus,
             power: power::sample(),
             pressure: psi::sample(),
         })

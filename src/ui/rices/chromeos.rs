@@ -555,6 +555,19 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             );
         });
         ui.add_space(12.0);
+        metric_panel(
+            ui,
+            &colors,
+            "GPU",
+            &snapshot
+                .gpu_percent()
+                .map_or_else(|| t("Unavailable").to_owned(), |load| format!("{load:.0}%")),
+            |ui| {
+                chart(ui, &app.history.gpu, 100.0, colors.accent);
+                ui.label(gpu_summary(snapshot));
+            },
+        );
+        ui.add_space(12.0);
         ui.columns(2, |columns| {
             metric_panel(
                 &mut columns[0],

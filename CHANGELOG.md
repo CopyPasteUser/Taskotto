@@ -2,6 +2,11 @@
 
 Taskotto follows semantic versioning; hardware-dependent stable-release gates are explicit.
 
+## [Unreleased]
+
+- **GPU usage in every look:** a GPU graph or meter on the performance page of all seven built-in looks and System, and a GPU entry with its own page in the Windows 10 look. AMD cards report the load of the whole card (amdgpu). With the Intel (i915) and nouveau drivers, Taskotto reads the kernel's per-program engine counters; the value then covers your own programs only and the look says so. The proprietary NVIDIA driver offers neither, so the value stays "Unavailable".
+- **Readable sizes in the Luna, Windows 98 and Windows 7 looks:** memory, swap and commit charge appear as MiB or GiB instead of thousands of K.
+
 ## [1.1.0] — 2026-12-22
 
 - **New Phantom look** (black, white and red comic style) for every tab.

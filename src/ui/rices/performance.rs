@@ -27,7 +27,7 @@ pub(super) fn networking_page(app: &TaskottoApp, ui: &mut egui::Ui) {
     let paint = ComponentPaint::from_settings(&app.settings);
     ui.label(RichText::new(t("Network activity")).size(14.0).strong());
     ui.add_space(8.0);
-    ui.label(t("All non-loopback interfaces · bytes per second"));
+    ui.label(t("All interfaces except loopback"));
     ui.add_space(4.0);
     let scale = graph_max(&app.history.received, &app.history.sent);
     let chart_height = ui.available_height().clamp(185.0, 340.0) * 0.67 * app.settings.chart_scale;
@@ -131,11 +131,12 @@ fn modern_performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
     });
 }
 
-const ALL_FOCUS: [PerformanceFocus; 4] = [
+const ALL_FOCUS: [PerformanceFocus; 5] = [
     PerformanceFocus::Cpu,
     PerformanceFocus::Memory,
     PerformanceFocus::Disk,
     PerformanceFocus::Network,
+    PerformanceFocus::Gpu,
 ];
 
 fn metric_data(
@@ -187,6 +188,15 @@ fn metric_data(
             Color32::from_rgb(182, 117, 39),
             &app.history.received,
             graph_max(&app.history.received, &app.history.sent),
+        ),
+        PerformanceFocus::Gpu => (
+            "GPU",
+            snapshot
+                .gpu_percent()
+                .map_or_else(|| t("Unavailable").to_owned(), |load| format!("{load:.0}%")),
+            Color32::from_rgb(38, 150, 160),
+            &app.history.gpu,
+            100.0,
         ),
     }
 }
@@ -302,6 +312,7 @@ fn focused_chart(app: &TaskottoApp, ui: &mut egui::Ui) {
         PerformanceFocus::Cpu => t("CPU utilization · percentage over time"),
         PerformanceFocus::Memory => t("Physical memory use · percentage over time"),
         PerformanceFocus::Disk => t("Block device throughput · bytes per second"),
+        PerformanceFocus::Gpu => t("GPU utilization · percentage over time"),
         PerformanceFocus::Network => t("Received and transmitted throughput · bytes per second"),
     };
     ui.label(RichText::new(subtitle).small().weak());
@@ -342,6 +353,9 @@ fn focused_chart(app: &TaskottoApp, ui: &mut egui::Ui) {
     });
     ui.add_space(11.0);
     match focus {
+        PerformanceFocus::Gpu => {
+            ui.label(gpu_summary(snapshot));
+        }
         PerformanceFocus::Cpu => {
             ui.horizontal_wrapped(|ui| {
                 metric(
@@ -440,25 +454,38 @@ fn xp_performance(app: &TaskottoApp, ui: &mut egui::Ui) {
     let snapshot = app.snapshot.as_ref().expect("checked by page");
     let paint = ComponentPaint::from_settings(&app.settings);
     ui.add_space(2.0);
+    // All three graphs stay in view in the small Windows 98 window as well.
+    let graph_height =
+        ((ui.available_height() - 125.0) / 3.0).clamp(48.0, 117.0) * app.settings.chart_scale;
     egui::ScrollArea::vertical().show(ui, |ui| {
         xp_graph(
             ui,
             t("CPU Usage"),
-            snapshot.cpu_percent,
+            Some(snapshot.cpu_percent),
             &app.history.cpu,
             100.0,
-            app.settings.chart_scale,
+            graph_height,
         );
         ui.add_space(11.0);
         xp_graph(
             ui,
             t("PF Usage (RAM)"),
-            snapshot.memory.used_fraction() * 100.0,
+            Some(snapshot.memory.used_fraction() * 100.0),
             &app.history.memory,
             100.0,
-            app.settings.chart_scale,
+            graph_height,
         );
-        ui.add_space(17.0);
+        ui.add_space(11.0);
+        xp_graph(
+            ui,
+            t("GPU Usage"),
+            snapshot.gpu_percent(),
+            &app.history.gpu,
+            100.0,
+            graph_height,
+        );
+        ui.label(RichText::new(gpu_summary(snapshot)).size(11.0));
+        ui.add_space(13.0);
         let groups = [
             (
                 t("Totals"),
@@ -477,32 +504,26 @@ fn xp_performance(app: &TaskottoApp, ui: &mut egui::Ui) {
                 ],
             ),
             (
-                t("Physical Memory (K)"),
+                t("Physical Memory"),
                 [
-                    (t("Total"), (snapshot.memory.total / 1024).to_string()),
-                    (
-                        t("Available"),
-                        (snapshot.memory.available / 1024).to_string(),
-                    ),
-                    (t("In use"), (snapshot.memory.used() / 1024).to_string()),
+                    (t("Total"), format::bytes(snapshot.memory.total)),
+                    (t("Available"), format::bytes(snapshot.memory.available)),
+                    (t("In use"), format::bytes(snapshot.memory.used())),
                 ],
             ),
             (
-                t("Swap (K)"),
+                t("Swap"),
                 [
-                    (t("Total"), (snapshot.memory.swap_total / 1024).to_string()),
-                    (
-                        t("Available"),
-                        (snapshot.memory.swap_free / 1024).to_string(),
-                    ),
+                    (t("Total"), format::bytes(snapshot.memory.swap_total)),
+                    (t("Available"), format::bytes(snapshot.memory.swap_free)),
                     (
                         t("In use"),
-                        (snapshot
-                            .memory
-                            .swap_total
-                            .saturating_sub(snapshot.memory.swap_free)
-                            / 1024)
-                            .to_string(),
+                        format::bytes(
+                            snapshot
+                                .memory
+                                .swap_total
+                                .saturating_sub(snapshot.memory.swap_free),
+                        ),
                     ),
                 ],
             ),
@@ -548,22 +569,21 @@ fn xp_stat_group(ui: &mut egui::Ui, title: &str, values: &[(&str, String)], pain
 fn xp_graph(
     ui: &mut egui::Ui,
     title: &str,
-    fraction: f32,
+    percent: Option<f32>,
     history: &VecDeque<f32>,
     scale: f32,
-    chart_scale: f32,
+    height: f32,
 ) {
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.label(RichText::new(title).size(12.0).strong());
-            let (bar, _) =
-                ui.allocate_exact_size(egui::vec2(103.0, 117.0 * chart_scale), Sense::hover());
+            let (bar, _) = ui.allocate_exact_size(egui::vec2(103.0, height), Sense::hover());
             let frame = Color32::from_rgb(106, 105, 98);
             ui.painter()
                 .rect_filled(bar, 0.0, Color32::from_rgb(2, 12, 5));
             ui.painter()
                 .rect_stroke(bar, 0.0, Stroke::new(2.0_f32, frame), StrokeKind::Inside);
-            let filled = (bar.height() - 10.0) * (fraction / 100.0).clamp(0.0, 1.0);
+            let filled = (bar.height() - 10.0) * (percent.unwrap_or(0.0) / 100.0).clamp(0.0, 1.0);
             if filled > 1.0 {
                 ui.painter().rect_filled(
                     Rect::from_min_max(
@@ -577,7 +597,7 @@ fn xp_graph(
             ui.painter().text(
                 bar.center(),
                 Align2::CENTER_CENTER,
-                format!("{fraction:.0}%"),
+                percent.map_or_else(|| "–".to_owned(), |value| format!("{value:.0}%")),
                 FontId::proportional(18.0),
                 Color32::from_rgb(160, 255, 160),
             );
@@ -590,7 +610,7 @@ fn xp_graph(
             );
             let rect = graph_rect(
                 ui,
-                117.0 * chart_scale,
+                height,
                 Color32::from_rgb(0, 15, 3),
                 Color32::from_rgb(21, 92, 27),
             );

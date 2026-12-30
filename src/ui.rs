@@ -44,6 +44,7 @@ enum PerformanceFocus {
     Memory,
     Disk,
     Network,
+    Gpu,
 }
 
 enum Command {
@@ -124,6 +125,8 @@ struct History {
     cpu: VecDeque<f32>,
     cores: Vec<VecDeque<f32>>,
     memory: VecDeque<f32>,
+    /// Only measured samples; stays empty when no driver reports a load.
+    gpu: VecDeque<f32>,
     received: VecDeque<f32>,
     sent: VecDeque<f32>,
     disk_read: VecDeque<f32>,
@@ -279,6 +282,12 @@ impl History {
                 queue.pop_front();
             }
             queue.push_back(value);
+        }
+        if let Some(load) = snapshot.gpu_percent() {
+            if self.gpu.len() == 120 {
+                self.gpu.pop_front();
+            }
+            self.gpu.push_back(load);
         }
         for (queue, measured) in [
             (&mut self.psi_cpu_some, snapshot.pressure.cpu_some.as_ref()),
@@ -1576,6 +1585,13 @@ impl TaskottoApp {
                 columns[1].label(tf("{} used / {} total", &[&(format::bytes(snapshot.memory.used())), &(format::bytes(snapshot.memory.total))]));
                 columns[1].label(tf("Swap: {} / {}", &[&(format::bytes(snapshot.memory.swap_total.saturating_sub(snapshot.memory.swap_free))), &(format::bytes(snapshot.memory.swap_total))]));
             });
+            ui.add_space(14.0);
+            ui.heading(match snapshot.gpu_percent() {
+                Some(load) => format!("GPU  {load:.0}%"),
+                None => "GPU".to_owned(),
+            });
+            chart(ui, &self.history.gpu, 100.0, Color32::from_rgb(196, 112, 60));
+            ui.label(gpu_summary(snapshot));
             ui.add_space(20.0);
             ui.heading(t("CPU cores"));
             egui::Grid::new("cores").num_columns(4).spacing([15.0, 7.0]).show(ui, |ui| {
@@ -2315,7 +2331,7 @@ impl TaskottoApp {
                 });
             ui.add_space(8.0);
         }
-        ui.label(RichText::new(t("AMDGPU exposes busy/VRAM and optional hwmon values; Intel/NVIDIA utilization requires a supported driver backend. Missing fields are not zero. Some AMD APU power sensors include CPU power.")).small().weak());
+        ui.label(RichText::new(t("AMDGPU reports the load of the whole card and its VRAM. Intel and nouveau load is the busiest engine across your own programs. The proprietary NVIDIA driver is not supported. Missing fields are not zero. Some AMD APU power sensors include CPU power.")).small().weak());
     }
 
     fn cgroup_inspection_controls(&mut self, ui: &mut egui::Ui) {
@@ -3148,6 +3164,37 @@ fn compare_process_order(
         SortBy::Pid => a.pid.cmp(&b.pid),
     };
     (if descending { order.reverse() } else { order }).then(a.pid.cmp(&b.pid))
+}
+
+/// Card, load, video memory and temperature in one line, with only the values
+/// the driver really reports.
+fn gpu_summary(snapshot: &Snapshot) -> String {
+    let Some(gpu) = snapshot.main_gpu() else {
+        return t("No graphics card found").to_owned();
+    };
+    let mut parts = vec![gpu_name(gpu)];
+    match gpu.utilization_percent {
+        Some(load) => parts.push(format!("{load}%")),
+        None => parts.push(t("Load not reported by the driver").to_owned()),
+    }
+    if let (Some(used), Some(total)) = (gpu.vram_used_bytes, gpu.vram_total_bytes) {
+        parts.push(format!(
+            "VRAM {} / {}",
+            format::bytes(used),
+            format::bytes(total)
+        ));
+    }
+    if let Some(celsius) = gpu.temperature_celsius {
+        parts.push(format!("{celsius:.0} °C"));
+    }
+    parts.join(" · ")
+}
+
+fn gpu_name(gpu: &crate::monitor::Gpu) -> String {
+    match &gpu.driver {
+        Some(driver) => format!("{} ({driver})", gpu.vendor),
+        None => gpu.vendor.clone(),
+    }
 }
 
 fn format_process_io(accessible: bool, value: u64, per_second: bool) -> String {
@@ -4494,6 +4541,7 @@ mod tests {
                         PerformanceFocus::Memory,
                         PerformanceFocus::Disk,
                         PerformanceFocus::Network,
+                        PerformanceFocus::Gpu,
                     ] {
                         app.performance_focus = focus;
                         let sizes: &[(f32, f32)] = if theme == Theme::Windows98 {

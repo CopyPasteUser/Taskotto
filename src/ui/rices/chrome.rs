@@ -453,8 +453,8 @@ pub(super) fn statusbar(app: &mut TaskottoApp, ctx: &egui::Context) {
                             let used = m.used() + m.swap_total.saturating_sub(m.swap_free);
                             let limit = m.total + m.swap_total;
                             ui.label(tf(
-                                "Commit Charge: {}K / {}K",
-                                &[&(used / 1024), &(limit / 1024)],
+                                "Commit Charge: {} / {}",
+                                &[&(format::bytes(used)), &(format::bytes(limit))],
                             ));
                         }
                         None => {
