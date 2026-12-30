@@ -10,7 +10,7 @@ Written in Rust (egui), with four desktop looks and your own RicePack designs. F
 [RiceBowl](https://github.com/CopyPasteUser/Ricebowl) and works fine without it. No root daemon.
 
 [Features](#what-you-get) · [Install](#install) · [Screenshots](SCREENSHOT_GALLERY.md) ·
-[RicePack guide](RICEPACK_FORMAT.md) · [Release v1.1.0](https://github.com/CopyPasteUser/Taskotto/releases/tag/v1.1.0)
+[RicePack guide](RICEPACK_FORMAT.md) · [Release v1.2.0](https://github.com/CopyPasteUser/Taskotto/releases/tag/v1.2.0)
 
 **Linux** · **X11 and Wayland** · **MIT licensed**
 
@@ -69,8 +69,8 @@ Run directly from source with `cargo run --release`, or select a RiceBowl-inspir
 
 ## Status
 
-`v1.1.0` is the current stable release (22 December 2026). It adds the Phantom look, the German
-interface and later fixes to 1.0.0. Checks on more desktops and hardware, and GUI memory benchmarks, are
+`v1.2.0` is the current stable release (30 December 2026). It adds GPU usage to every look and
+readable sizes to the Luna, Windows 98 and Windows 7 looks. Checks on more desktops and hardware, and GUI memory benchmarks, are
 [still open](QA.md).
 
 ## Develop
