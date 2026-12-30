@@ -1,6 +1,6 @@
 # Screenshot provenance and reproduction
 
-[**View all 52 screenshots in the expandable README gallery**](README.md#screenshots).
+[**View all 55 screenshots in the expandable README gallery**](README.md#screenshots).
 The gallery groups every image by rice, including the supplementary pages
 and alternate layouts; click any preview to see its full-resolution PNG.
 
@@ -57,14 +57,14 @@ The command samples real system activity and writes:
 ### ChromeOS Task manager (primary task table and supplementary tools)
 
 - `assets/screenshots/taskotto-chromeos-tasks.png` — compact ChromeOS-inspired Linux process list with live memory RSS, CPU, PID and a confirmation-protected End process action (disabled until selection); not a ChromeOS or Chromium native window.
-- `assets/screenshots/taskotto-chromeos-performance.png` — supplementary Linux CPU, RAM, disk and uptime metrics, reachable via the toolbar menu. It does not invent proprietary ChromeOS counters.
+- `assets/screenshots/taskotto-chromeos-performance.png` — supplementary Linux CPU, RAM, GPU, disk and uptime metrics, reachable via the toolbar menu. It does not invent proprietary ChromeOS counters.
 - `assets/screenshots/taskotto-chromeos-nocturne-ricepack.png` — the original Nocturne RicePack v1 applied to the real ChromeOS-style task table, preserving accurate Linux `/proc` values with custom dark rows, selected/hover colors and borders.
 
 ### Frutiger Aero (original Y2K design)
 
 - `assets/screenshots/taskotto-frutiger-aero-processes.png` — live Linux process report, active aqua pill navigation and search/sort/tree/actions.
 - `assets/screenshots/taskotto-frutiger-aero-sidebar.png` — optional custom vertical navigation with the same process report.
-- `assets/screenshots/taskotto-frutiger-aero-performance.png` — four live CPU, RAM, disk and network graphs plus actual memory/CPU gauges.
+- `assets/screenshots/taskotto-frutiger-aero-performance.png` — live CPU, RAM, disk, network and GPU graphs plus CPU, memory and GPU gauges.
 - `assets/screenshots/taskotto-frutiger-aero-network.png` — measured aggregate non-loopback RX/TX with explicit scope caveat.
 - `assets/screenshots/taskotto-frutiger-aero-ricepack-editor.png` — actual Taskotto Preferences screen showing the bundled Sea Glass RicePack in reversible session-only preview; no desktop frame or external file chooser is implied.
 - `assets/screenshots/taskotto-frutiger-aero-layout-editor.png` — a real Frutiger Aero Preferences capture of the new seven-preset declarative layout editor working on a detached, validated session draft. A screenshot of its controls does not replace native keyboard/mouse acceptance.
@@ -77,11 +77,11 @@ The command samples real system activity and writes:
 - `assets/screenshots/taskotto-win98-violet-ricepack.png` — original Violet RicePack recolors the genuine Close Program list, selection and era-specific beveled action buttons while preserving live unprivileged Linux process actions.
 - `assets/screenshots/taskotto-win98-new-task.png` — user-entered New Task command dialog; no elevation or background service.
 - `assets/screenshots/taskotto-win98-processes.png` — optional classic process report with real PID/CPU/RSS data, search, sorting and safe actions.
-- `assets/screenshots/taskotto-win98-performance.png` — real Linux CPU/memory history in classic high-contrast graphs.
+- `assets/screenshots/taskotto-win98-performance.png` — real Linux CPU, memory and GPU history in classic high-contrast graphs.
 
 ### macOS Activity Monitor (five views and process information)
 
-- `assets/screenshots/taskotto-macos-cpu.png` — sortable CPU report, process actions, search and genuine CPU load history.
+- `assets/screenshots/taskotto-macos-cpu.png` — sortable CPU report, process actions, search and genuine CPU and GPU load histories.
 - `assets/screenshots/taskotto-macos-memory.png` — RSS/virtual-memory process report, aggregate Linux physical and swap usage; not Apple's private memory or Memory Pressure algorithm.
 - `assets/screenshots/taskotto-macos-energy.png` — per-process CPU activity as an **explicitly labeled proxy**, because macOS Energy Impact / App Nap are not available from portable Linux procfs.
 - `assets/screenshots/taskotto-macos-disk.png` — permission-sensitive real `/proc/PID/io` process bytes and aggregate block-device rates.
@@ -95,7 +95,7 @@ The command samples real system activity and writes:
 - `assets/screenshots/taskotto-win7-processes.png` — Aero-era chrome, six tabs, compact sortable report and PID-safe process actions.
 - `assets/screenshots/taskotto-win7-dusk-ricepack.png` — the original Dusk RicePack v1 applied to Windows 7's custom-drawn tabs and process report, with contrasting controls, dark table cells, row hover and selected PID; underlying Linux values are live.
 - `assets/screenshots/taskotto-win7-services.png` — real read-only systemd **user** units or explicit unavailable/error state (as in restricted CI).
-- `assets/screenshots/taskotto-win7-performance.png` — original green CPU and blue memory histories with Linux CPU-core samples and memory statistics.
+- `assets/screenshots/taskotto-win7-performance.png` — original green CPU and GPU and blue memory histories with Linux CPU-core samples and memory statistics.
 - `assets/screenshots/taskotto-win7-networking.png` — real non-loopback receive/send trends, bytes/second not Windows link utilization.
 - `assets/screenshots/taskotto-win7-users.png` — per-UID process owner resource summary, not a session enumeration.
 - `assets/screenshots/taskotto-win7-properties.png` — selected-process inspection in a floating properties dialog, not an invented seventh tab.
@@ -112,13 +112,20 @@ The command samples real system activity and writes:
 - `assets/screenshots/taskotto-win10-users.png` — per-UID process grouping and resource totals.
 - `assets/screenshots/taskotto-win10-details.png` — ungrouped Linux process details table.
 
+- `assets/screenshots/taskotto-win10-gpu.png` — GPU usage with its history and the source of the value.
+
+### Phantom and System
+
+- `assets/screenshots/taskotto-phantom-performance.png` — CPU, memory, disk, network and GPU cards.
+- `assets/screenshots/taskotto-system-performance.png` — CPU, memory and GPU graphs of the System look.
+
 ### XP Luna (five historical tabs)
 
 - `assets/screenshots/taskotto-xp-luna-applications.png` — current-user process list; **not** a compositor window enumeration.
 - `assets/screenshots/taskotto-xp-luna-new-task.png` — functional user-command launch dialog.
 - `assets/screenshots/taskotto-xp-luna-processes.png` — classic process view.
 - `assets/screenshots/taskotto-xp-midnight-ricepack.png` — original Midnight RicePack with customizable XP-era tabs, borders, dark report and actual current Linux process selection.
-- `assets/screenshots/taskotto-xp-luna-performance.png` — CPU/memory history.
+- `assets/screenshots/taskotto-xp-luna-performance.png` — CPU, memory and GPU history.
 - `assets/screenshots/taskotto-xp-luna-networking.png` — non-loopback receive/send trends.
 - `assets/screenshots/taskotto-xp-luna-details.png` — process properties using live Linux fields, leader Nice/CPU-affinity mask and the observed descendant tree count/CPU/summed RSS (shared pages may overlap).
 

@@ -1327,6 +1327,7 @@ enum Card {
     Memory,
     Disk,
     Network,
+    Gpu,
 }
 
 impl Card {
@@ -1336,6 +1337,7 @@ impl Card {
             Card::Memory => "RAM / MEMORY",
             Card::Disk => "DISK / STORAGE",
             Card::Network => "NETWORK ACTIVITY",
+            Card::Gpu => "GPU USAGE",
         }
     }
 }
@@ -1390,12 +1392,17 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                     },
                     );
                 });
+                ui.add_space(CARD_GAP);
+                draw_card(ui, vec2(avail, SMALL_CARD), Card::Gpu, false, |ui| {
+                    card_body(app, &snapshot, ui, Card::Gpu);
+                });
             } else {
                 for (card, height) in [
                     (Card::Cpu, BIG_CARD),
                     (Card::Memory, SMALL_CARD),
                     (Card::Disk, SMALL_CARD),
                     (Card::Network, BIG_CARD),
+                    (Card::Gpu, SMALL_CARD),
                 ] {
                     draw_card(ui, vec2(avail, height), card, matches!(card, Card::Cpu), |ui| {
                         card_body(app, &snapshot, ui, card);
@@ -1406,9 +1413,9 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             ui.add_space(10.0);
             // As many rows as fit below the cards, never fewer than six.
             let cards_h = if wide {
-                BIG_CARD + SMALL_CARD + CARD_GAP
+                BIG_CARD + 2.0 * (SMALL_CARD + CARD_GAP)
             } else {
-                2.0 * (BIG_CARD + SMALL_CARD + 2.0 * CARD_GAP)
+                2.0 * BIG_CARD + 3.0 * SMALL_CARD + 5.0 * CARD_GAP
             };
             let remaining = total_h - cards_h - 10.0;
             let rows_fit = ((remaining - 62.0) / 26.0).floor().max(6.0) as usize;
@@ -2764,6 +2771,21 @@ fn note_text(ui: &mut egui::Ui, text: String) {
 
 fn card_body(app: &TaskottoApp, snapshot: &Arc<Snapshot>, ui: &mut egui::Ui, card: Card) {
     match card {
+        Card::Gpu => {
+            let name = snapshot.main_gpu().map(gpu_name).unwrap_or_default();
+            let load = snapshot.gpu_percent();
+            let mut left = vec![run(
+                load.map_or_else(|| "GPU: –".to_owned(), |load| format!("GPU: {load:.0}% ")),
+                WHITE,
+            )];
+            if let Some(load) = load {
+                let (word, color) = load_word(load);
+                left.push(run(format!("[{word}]"), color));
+            }
+            runs_row(ui, &left, &[run(name, MUTED_ON_BLACK)], 15.0);
+            stripe_bar(ui, load.unwrap_or(0.0) / 100.0, 20.0);
+            note_text(ui, gpu_summary(snapshot));
+        }
         Card::Cpu => {
             let (word, color) = load_word(snapshot.cpu_percent);
             runs_row(

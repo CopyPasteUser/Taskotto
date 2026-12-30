@@ -28,15 +28,15 @@ Written in Rust (egui), with four desktop looks and your own RicePack designs. F
 
 - **Manage processes:** CPU, RAM and I/O, search, sorting, tree view and safe process actions that
   notice when a PID was reused.
-- **Monitor Linux:** per-core CPU, memory, disk, network, pressure (PSI), and available GPU and
-  battery sensors.
+- **Monitor Linux:** per-core CPU, memory, disk, network, pressure (PSI), GPU usage where the
+  driver reports it, and battery sensors.
 - **Inspect details:** cgroups, on-demand PSS, bounded history and CSV/JSON exports.
 - **Make it yours:** TOML RicePacks, a layout editor and live theme reload.
 - **Keep it efficient:** adjustable refresh, an optional low-overhead mode and no background service.
 - **English and German**, chosen from your session language.
 
 Four older looks (Windows 98, Windows 7, Frutiger Aero and ChromeOS) are no longer offered in the
-picker but still start with `--theme`. The [gallery](SCREENSHOT_GALLERY.md) has 52 earlier captures,
+picker but still start with `--theme`. The [gallery](SCREENSHOT_GALLERY.md) has 55 captures,
 including these looks and custom dashboards.
 
 ## Install

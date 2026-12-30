@@ -623,22 +623,33 @@ pub(super) fn performance(app: &mut TaskottoApp, ui: &mut egui::Ui) {
             ui.add_space(10.0);
             ui.vertical(|ui| history_plot(ui, t("Physical Memory Usage History"), &[(&app.history.memory, BLUE)], 100.0, 129.0 * app.settings.chart_scale));
         });
+        ui.add_space(13.0);
+        ui.horizontal_top(|ui| {
+            if let Some(load) = snapshot.gpu_percent() {
+                ui.vertical(|ui| usage_meter(ui, t("GPU Usage"), load, GREEN, 129.0 * app.settings.chart_scale));
+                ui.add_space(10.0);
+            }
+            ui.vertical(|ui| {
+                history_plot(ui, t("GPU Usage History"), &[(&app.history.gpu, GREEN)], 100.0, 129.0 * app.settings.chart_scale);
+                ui.label(RichText::new(gpu_summary(snapshot)).size(11.0));
+            });
+        });
         ui.add_space(18.0);
         ui.columns(3, |columns| {
-            stats_box(&mut columns[0], t("Physical Memory (MB)"), &[
-                (t("Total"), (snapshot.memory.total / 1_048_576).to_string()),
-                (t("Available"), (snapshot.memory.available / 1_048_576).to_string()),
-                (t("In Use"), (snapshot.memory.used() / 1_048_576).to_string()),
+            stats_box(&mut columns[0], t("Physical Memory"), &[
+                (t("Total"), format::bytes(snapshot.memory.total)),
+                (t("Available"), format::bytes(snapshot.memory.available)),
+                (t("In Use"), format::bytes(snapshot.memory.used())),
             ], paint);
             stats_box(&mut columns[1], t("System"), &[
                 (t("Processes"), snapshot.processes.len().to_string()),
                 (t("Threads"), snapshot.processes.iter().map(|p| p.threads as u64).sum::<u64>().to_string()),
                 (t("Up Time"), format::duration(snapshot.uptime_seconds)),
             ], paint);
-            stats_box(&mut columns[2], t("Swap (MB)"), &[
-                (t("Total"), (snapshot.memory.swap_total / 1_048_576).to_string()),
-                (t("Available"), (snapshot.memory.swap_free / 1_048_576).to_string()),
-                (t("In Use"), ((snapshot.memory.swap_total - snapshot.memory.swap_free) / 1_048_576).to_string()),
+            stats_box(&mut columns[2], t("Swap"), &[
+                (t("Total"), format::bytes(snapshot.memory.swap_total)),
+                (t("Available"), format::bytes(snapshot.memory.swap_free)),
+                (t("In Use"), format::bytes(snapshot.memory.swap_total.saturating_sub(snapshot.memory.swap_free))),
             ], paint);
         });
         ui.add_space(9.0);

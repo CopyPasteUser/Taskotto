@@ -456,13 +456,7 @@ fn process_row(
                     format!("{:.1}%", p.cpu_percent)
                 }
             }
-            Column::Memory => {
-                if xp {
-                    format!("{} K", p.resident_bytes.div_ceil(1024))
-                } else {
-                    format::bytes(p.resident_bytes)
-                }
-            }
+            Column::Memory => format::bytes(p.resident_bytes),
             Column::Io => {
                 if p.io_accessible {
                     format::rate(process_io_rate(p))

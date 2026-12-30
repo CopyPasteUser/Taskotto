@@ -592,6 +592,32 @@ pub(super) fn statusbar(app: &TaskottoApp, ctx: &egui::Context) {
                                 ui.end_row();
                             }
                         });
+                    // The CPU tab also carries the GPU load when there is room.
+                    if current == Focus::Cpu && ui.available_width() >= 175.0 {
+                        ui.add_space(14.0);
+                        ui.separator();
+                        ui.add_space(14.0);
+                        let width = ui.available_width().min(chart_width);
+                        ui.vertical(|ui| {
+                            ui.label(
+                                RichText::new(match s.gpu_percent() {
+                                    Some(load) => tf("GPU LOAD · {}%", &[&format!("{load:.0}")]),
+                                    None => t("GPU LOAD · UNAVAILABLE").to_owned(),
+                                })
+                                .size(10.0)
+                                .color(paint.on_table(pal.muted))
+                                .strong(),
+                            );
+                            sparkline(
+                                ui,
+                                &[(&app.history.gpu, pal.orange)],
+                                100.0,
+                                width - 2.0,
+                                60.0 * app.settings.chart_scale,
+                                paint,
+                            );
+                        });
+                    }
                 } else {
                     ui.spinner();
                     ui.label(t("Reading Linux activity…"));

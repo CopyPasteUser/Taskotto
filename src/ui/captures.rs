@@ -54,6 +54,21 @@ fn generate_headless_ui_screenshots() {
 
     for (theme, page, file) in [
         (
+            Theme::System,
+            Page::Performance,
+            "taskotto-system-performance.png",
+        ),
+        (
+            Theme::Phantom,
+            Page::Performance,
+            "taskotto-phantom-performance.png",
+        ),
+        (
+            Theme::Windows10,
+            Page::Performance,
+            "taskotto-win10-gpu.png",
+        ),
+        (
             Theme::Windows98,
             Page::Applications,
             "taskotto-win98-close-program.png",
@@ -371,6 +386,7 @@ fn generate_headless_ui_screenshots() {
                 cpu: history.cpu.clone(),
                 cores: history.cores.clone(),
                 memory: history.memory.clone(),
+                gpu: history.gpu.clone(),
                 received: history.received.clone(),
                 sent: history.sent.clone(),
                 disk_read: history.disk_read.clone(),
@@ -387,7 +403,11 @@ fn generate_headless_ui_screenshots() {
             },
             history_export_path: String::new(),
             page,
-            performance_focus: PerformanceFocus::Cpu,
+            performance_focus: if file.contains("win10-gpu") {
+                PerformanceFocus::Gpu
+            } else {
+                PerformanceFocus::Cpu
+            },
             query: String::new(),
             focus_search: false,
             frozen_sort_order: None,

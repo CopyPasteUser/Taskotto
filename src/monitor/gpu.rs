@@ -1,9 +1,15 @@
-//! Read-only DRM/sysfs GPU telemetry. This deliberately does not claim
-//! universal GPU utilization: AMDGPU sysfs provides busy/VRAM counters,
-//! while Intel/NVIDIA devices are inventoried with explicitly absent values
-//! until their supported driver-specific backends are implemented.
+//! Read-only DRM/sysfs GPU telemetry. AMDGPU sysfs provides a device-wide busy
+//! percentage and VRAM counters. Drivers without that file but with the kernel's
+//! DRM fdinfo engine counters (i915, nouveau and others) are measured from the
+//! graphics clients of the current user, which needs no privileges. Everything
+//! else, such as the proprietary NVIDIA driver, stays explicitly unavailable.
 use serde::Serialize;
-use std::{fs, path::Path};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Gpu {
@@ -11,6 +17,10 @@ pub struct Gpu {
     pub vendor: String,
     pub driver: Option<String>,
     pub utilization_percent: Option<u8>,
+    /// True when the load is the sum of the current user's graphics clients
+    /// instead of a device-wide counter.
+    pub utilization_from_clients: bool,
+    pub pci_slot: Option<String>,
     pub vram_used_bytes: Option<u64>,
     pub vram_total_bytes: Option<u64>,
     pub temperature_celsius: Option<f32>,
@@ -18,8 +28,120 @@ pub struct Gpu {
     pub core_clock_mhz: Option<f32>,
 }
 
-pub(super) fn sample() -> Vec<Gpu> {
-    sample_from(Path::new("/sys/class/drm"))
+/// Busy nanoseconds of one engine class of one DRM client.
+type EngineKey = (String, u64, String);
+
+/// Samples all cards; keeps the engine counters of the previous sample.
+#[derive(Default)]
+pub(super) struct Sampler {
+    engines: HashMap<EngineKey, u64>,
+    sampled_at: Option<Instant>,
+    /// `/proc/PID/fdinfo/FD` files known to belong to a DRM client. Finding them
+    /// walks every descriptor, so that happens only once per `RESCAN`.
+    clients: Vec<PathBuf>,
+    scanned_at: Option<Instant>,
+}
+
+impl Sampler {
+    const RESCAN: Duration = Duration::from_secs(5);
+
+    /// `own_pids` are the processes of the current user; the kernel does not let
+    /// anybody but root read the descriptors of the others.
+    pub(super) fn sample(&mut self, own_pids: impl Iterator<Item = i32>) -> Vec<Gpu> {
+        let mut gpus = sample_from(Path::new("/sys/class/drm"));
+        if gpus.iter().all(|gpu| gpu.utilization_percent.is_some()) {
+            return gpus;
+        }
+        let now = Instant::now();
+        if self
+            .scanned_at
+            .is_none_or(|at| now.duration_since(at) >= Self::RESCAN)
+        {
+            self.clients = own_pids
+                .flat_map(|pid| drm_clients(&PathBuf::from(format!("/proc/{pid}"))))
+                .collect();
+            self.scanned_at = Some(now);
+        }
+        let mut engines = HashMap::new();
+        for path in &self.clients {
+            if let Ok(text) = fs::read_to_string(path) {
+                // Duplicated descriptors repeat the same client: keep one entry.
+                engines.extend(parse_fdinfo(&text));
+            }
+        }
+        if let Some(at) = self.sampled_at {
+            let elapsed = now.duration_since(at);
+            for gpu in &mut gpus {
+                if gpu.utilization_percent.is_none()
+                    && let Some(slot) = gpu.pci_slot.as_deref()
+                {
+                    gpu.utilization_percent =
+                        engine_utilization(slot, &self.engines, &engines, elapsed);
+                    gpu.utilization_from_clients = gpu.utilization_percent.is_some();
+                }
+            }
+        }
+        self.engines = engines;
+        self.sampled_at = Some(now);
+        gpus
+    }
+}
+
+fn drm_clients(process: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(process.join("fd")) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|entry| {
+            fs::read_link(entry.path()).is_ok_and(|target| target.starts_with("/dev/dri"))
+        })
+        .map(|entry| process.join("fdinfo").join(entry.file_name()))
+        .collect()
+}
+
+/// Reads the documented `drm-engine-<class>: <n> ns` counters of one client.
+fn parse_fdinfo(text: &str) -> Vec<(EngineKey, u64)> {
+    let field = |name: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix(':').map(str::trim))
+    };
+    let (Some(slot), Some(client)) = (
+        field("drm-pdev"),
+        field("drm-client-id").and_then(|id| id.parse::<u64>().ok()),
+    ) else {
+        return Vec::new();
+    };
+    text.lines()
+        .filter_map(|line| {
+            let (name, value) = line.strip_prefix("drm-engine-")?.split_once(':')?;
+            // `drm-engine-capacity-<class>` counts engines; it has no unit.
+            let busy = value.trim().strip_suffix("ns")?.trim().parse().ok()?;
+            Some(((slot.to_owned(), client, name.to_owned()), busy))
+        })
+        .collect()
+}
+
+/// Load of the busiest engine class of the card at `slot`, like the overview
+/// graph of common task managers. None when no client reports counters.
+fn engine_utilization(
+    slot: &str,
+    previous: &HashMap<EngineKey, u64>,
+    current: &HashMap<EngineKey, u64>,
+    elapsed: Duration,
+) -> Option<u8> {
+    if elapsed.is_zero() {
+        return None;
+    }
+    let mut classes: HashMap<&str, u64> = HashMap::new();
+    for (key, now) in current.iter().filter(|(key, _)| key.0 == slot) {
+        // A client that just appeared has no baseline yet.
+        let busy = previous.get(key).map_or(0, |old| now.saturating_sub(*old));
+        *classes.entry(key.2.as_str()).or_default() += busy;
+    }
+    let busiest = classes.into_values().max()?;
+    let percent = busiest as f64 / elapsed.as_nanos() as f64 * 100.0;
+    Some(percent.clamp(0.0, 100.0).round() as u8)
 }
 
 fn sample_from(directory: &Path) -> Vec<Gpu> {
@@ -117,6 +239,10 @@ fn read_card(path: &Path, card: &str) -> Option<Gpu> {
         vendor,
         driver,
         utilization_percent,
+        utilization_from_clients: false,
+        pci_slot: fs::canonicalize(&device)
+            .ok()
+            .and_then(|path| Some(path.file_name()?.to_string_lossy().into_owned())),
         vram_used_bytes,
         vram_total_bytes,
         temperature_celsius,
@@ -188,5 +314,42 @@ mod tests {
         assert_eq!(gpus.len(), 2);
         assert!(gpus.iter().all(|gpu| gpu.utilization_percent.is_none()));
         fs::remove_dir_all(&directory).unwrap();
+    }
+
+    const FDINFO: &str = "pos:\t0\ndrm-driver:\ti915\ndrm-client-id:\t14\n\
+        drm-pdev:\t0000:00:02.0\ndrm-total-system0:\t128428 KiB\n\
+        drm-engine-render:\t1500000000 ns\ndrm-engine-video:\t20 ns\n\
+        drm-engine-capacity-video:\t2\n";
+
+    #[test]
+    fn fdinfo_yields_engine_times_only() {
+        let mut engines = parse_fdinfo(FDINFO);
+        engines.sort();
+        let key = |class: &str| ("0000:00:02.0".to_owned(), 14, class.to_owned());
+        assert_eq!(
+            engines,
+            vec![(key("render"), 1_500_000_000), (key("video"), 20)]
+        );
+        assert!(parse_fdinfo("pos:\t0\nflags:\t02\n").is_empty());
+        assert!(parse_fdinfo("drm-pdev:\tx\ndrm-engine-render:\t5 ns\n").is_empty());
+    }
+
+    #[test]
+    fn engine_load_adds_clients_and_shows_the_busiest_class() {
+        let key = |client, class: &str| ("0000:00:02.0".to_owned(), client, class.to_owned());
+        let old = HashMap::from([(key(1, "render"), 100), (key(2, "render"), 0)]);
+        let new = HashMap::from([
+            (key(1, "render"), 300),
+            (key(2, "render"), 100),
+            (key(2, "video"), 999),
+            (key(3, "render"), 5_000),
+        ]);
+        let load =
+            |slot, old, elapsed| engine_utilization(slot, old, &new, Duration::from_nanos(elapsed));
+        // 200 + 100 of 1000 ns; client 3 and the video engine have no baseline.
+        assert_eq!(load("0000:00:02.0", &old, 1_000), Some(30));
+        assert_eq!(load("0000:00:02.0", &old, 100), Some(100));
+        assert_eq!(load("0000:00:02.0", &old, 0), None);
+        assert_eq!(load("0000:01:00.0", &old, 1_000), None);
     }
 }

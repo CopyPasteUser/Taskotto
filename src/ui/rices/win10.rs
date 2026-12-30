@@ -2276,6 +2276,7 @@ const CPU_COLOR: Color32 = Color32::from_rgb(17, 125, 187);
 const MEMORY_COLOR: Color32 = Color32::from_rgb(139, 18, 174);
 const DISK_COLOR: Color32 = Color32::from_rgb(77, 167, 44);
 const NETWORK_COLOR: Color32 = Color32::from_rgb(167, 69, 9);
+const GPU_COLOR: Color32 = Color32::from_rgb(38, 150, 160);
 
 fn focus_color(focus: PerformanceFocus) -> Color32 {
     match focus {
@@ -2283,6 +2284,7 @@ fn focus_color(focus: PerformanceFocus) -> Color32 {
         PerformanceFocus::Memory => MEMORY_COLOR,
         PerformanceFocus::Disk => DISK_COLOR,
         PerformanceFocus::Network => NETWORK_COLOR,
+        PerformanceFocus::Gpu => GPU_COLOR,
     }
 }
 
@@ -2616,6 +2618,13 @@ fn tiles(app: &TaskottoApp) -> Vec<TileData> {
                 format_bits(s.rates.received_per_second)
             ),
         },
+        TileData {
+            focus: PerformanceFocus::Gpu,
+            title: "GPU".into(),
+            line1: s
+                .gpu_percent()
+                .map_or_else(|| t("Unavailable").to_owned(), |load| format!("{load:.0}%")),
+        },
     ]
 }
 
@@ -2778,6 +2787,21 @@ fn thumb_plot(
             color,
             1,
         ),
+        PerformanceFocus::Gpu => plot(
+            painter,
+            rect,
+            &[Series {
+                values: &h.gpu,
+                color,
+                dashed: false,
+                fill: true,
+            }],
+            100.0,
+            samples,
+            pal,
+            color,
+            1,
+        ),
         PerformanceFocus::Memory => plot(
             painter,
             rect,
@@ -2923,6 +2947,12 @@ fn detail_pane(app: &mut TaskottoApp, ui: &mut egui::Ui, pal: &Pal, samples: usi
             t("Throughput").to_owned(),
             format_bits(graph_max(&app.history.received, &app.history.sent) as u64),
         ),
+        PerformanceFocus::Gpu => (
+            "GPU".to_owned(),
+            snapshot.main_gpu().map(gpu_name).unwrap_or_default(),
+            t("% Utilization").to_owned(),
+            "100%".to_owned(),
+        ),
     };
     painter.text(
         egui::pos2(left, area.top() + 14.0),
@@ -2968,6 +2998,21 @@ fn detail_pane(app: &mut TaskottoApp, ui: &mut egui::Ui, pal: &Pal, samples: usi
             graph,
             &[Series {
                 values: &h.cpu,
+                color,
+                dashed: false,
+                fill: true,
+            }],
+            100.0,
+            samples,
+            pal,
+            color,
+            10,
+        ),
+        PerformanceFocus::Gpu => plot(
+            &painter,
+            graph,
+            &[Series {
+                values: &h.gpu,
                 color,
                 dashed: false,
                 fill: true,
@@ -3194,6 +3239,45 @@ fn detail_pane(app: &mut TaskottoApp, ui: &mut egui::Ui, pal: &Pal, samples: usi
                 lines.push((t("Kernel slab:"), format_gb(slab)));
             }
             info_lines(&painter, egui::pos2(left, y2 + 62.0), &lines, pal);
+        }
+        PerformanceFocus::Gpu => {
+            let gpu = snapshot.main_gpu();
+            let missing = || t("Unavailable").to_owned();
+            let mut x = left;
+            for (label, value) in [
+                (
+                    t("Utilization"),
+                    snapshot
+                        .gpu_percent()
+                        .map_or_else(missing, |load| format!("{load:.0}%")),
+                ),
+                (
+                    t("Temperature"),
+                    gpu.and_then(|gpu| gpu.temperature_celsius)
+                        .map_or_else(missing, |celsius| format!("{celsius:.0} °C")),
+                ),
+            ] {
+                x += stat(&painter, egui::pos2(x, sy), label, &value, pal).max(110.0) + 24.0;
+            }
+            let vram = gpu
+                .and_then(|gpu| gpu.vram_used_bytes.zip(gpu.vram_total_bytes))
+                .map_or_else(missing, |(used, total)| {
+                    format!("{} / {}", format_gb(used), format_gb(total))
+                });
+            let source = match gpu {
+                Some(gpu) if gpu.utilization_from_clients => t("Your own programs, busiest engine"),
+                Some(gpu) if gpu.utilization_percent.is_some() => t("Whole card"),
+                _ => t("Load not reported by the driver"),
+            };
+            info_lines(
+                &painter,
+                egui::pos2(left, sy + 64.0),
+                &[
+                    (t("Video memory:"), vram),
+                    (t("Source:"), source.to_owned()),
+                ],
+                pal,
+            );
         }
         PerformanceFocus::Disk => {
             let mut x = left;
@@ -4420,11 +4504,13 @@ pub(super) fn services(app: &mut TaskottoApp, ui: &mut egui::Ui) {
                         if ui.button(lbl).clicked() {
                             match super::system::run_service_action(&unit_name, scope, act) {
                                 Ok(()) => {
-                                    app.notification = Some(tf("Service {} updated", &[&unit_name]));
+                                    app.notification =
+                                        Some(tf("Service {} updated", &[&unit_name]));
                                     start_services_query(&shared, ui.ctx());
                                 }
                                 Err(err) => {
-                                    app.notification = Some(tf("Service action failed: {}", &[&err]));
+                                    app.notification =
+                                        Some(tf("Service action failed: {}", &[&err]));
                                 }
                             }
                             ui.close();

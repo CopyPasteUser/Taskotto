@@ -391,7 +391,18 @@ static GERMAN: &[(&str, &str)] = &[
     ("Temperature", "Temperatur"),
     ("Power", "Leistungsaufnahme"),
     ("Core clock", "Kerntakt"),
-    ("AMDGPU exposes busy/VRAM and optional hwmon values; Intel/NVIDIA utilization requires a supported driver backend. Missing fields are not zero. Some AMD APU power sensors include CPU power.", "AMDGPU liefert Auslastung/VRAM und optionale hwmon-Werte; für Intel/NVIDIA braucht es ein unterstütztes Treiber-Backend. Fehlende Werte sind nicht 0. Manche AMD-APU-Leistungswerte enthalten die CPU."),
+    ("AMDGPU reports the load of the whole card and its VRAM. Intel and nouveau load is the busiest engine across your own programs. The proprietary NVIDIA driver is not supported. Missing fields are not zero. Some AMD APU power sensors include CPU power.", "AMDGPU liefert die Auslastung der ganzen Karte und den VRAM. Bei Intel und nouveau zählt die am stärksten belastete Einheit deiner eigenen Programme. Der proprietäre NVIDIA-Treiber wird nicht unterstützt. Fehlende Werte sind nicht 0. Manche AMD-APU-Leistungswerte enthalten die CPU."),
+    ("No graphics card found", "Keine Grafikkarte gefunden"),
+    ("Load not reported by the driver", "Treiber meldet keine Auslastung"),
+    ("GPU Usage", "GPU-Auslastung"),
+    ("GPU Usage History", "Verlauf der GPU-Auslastung"),
+    ("GPU utilization · percentage over time", "GPU-Auslastung · Prozent im Zeitverlauf"),
+    ("GPU ACTIVITY", "GPU-AKTIVITÄT"),
+    ("GPU LOAD · {}%", "GPU-LAST · {} %"),
+    ("GPU LOAD · UNAVAILABLE", "GPU-LAST · NICHT VERFÜGBAR"),
+    ("Your own programs, busiest engine", "Eigene Programme, am stärksten belastete Einheit"),
+    ("Whole card", "Gesamte Karte"),
+    ("Video memory:", "Grafikspeicher:"),
     ("Inspect cgroup v2", "cgroup v2 prüfen"),
     ("Read selected PID's cgroup v2 resource counters once, asynchronously; no process/container control", "cgroup-v2-Zähler der gewählten PID einmalig im Hintergrund lesen; keine Prozess- oder Containersteuerung"),
     ("Last inspection was for PID {} (different from selection)", "Letzte Prüfung galt PID {} (nicht der Auswahl)"),
@@ -631,7 +642,7 @@ static GERMAN: &[(&str, &str)] = &[
     ("Custom vertical layout", "Eigenes Hochformat-Layout"),
     ("Processes: {}", "Prozesse: {}"),
     ("CPU Usage: {}%", "CPU-Auslastung: {}%"),
-    ("Commit Charge: {}K / {}K", "Zugesichert: {}K / {}K"),
+    ("Commit Charge: {} / {}", "Zugesichert: {} / {}"),
     ("Memory Usage: {}%", "Speicher: {}%"),
     ("{} processes   ·   CPU {}%   ·   Memory {}%", "{} Prozesse   ·   CPU {}%   ·   Speicher {}%"),
     ("End Process", "Prozess beenden"),
@@ -816,7 +827,6 @@ static GERMAN: &[(&str, &str)] = &[
     ("Quit…", "Beenden…"),
     ("Linux signals require confirmation; no automatic elevation.", "Linux-Signale erfordern eine Bestätigung; keine automatische Rechteerhöhung."),
     ("Reading system performance…", "Leistungsdaten werden gelesen…"),
-    ("All non-loopback interfaces · bytes per second", "Alle Schnittstellen außer Loopback · Bytes pro Sekunde"),
     ("Graph scale: {}", "Diagrammskala: {}"),
     ("Connection status", "Verbindungsstatus"),
     ("Monitored interfaces", "Schnittstellen"),
@@ -847,9 +857,7 @@ static GERMAN: &[(&str, &str)] = &[
     ("Blue-green curves: receive and send. Virtual interfaces can double-count traffic.", "Blaugrüne Kurven: Empfang und Senden. Virtuelle Schnittstellen können doppelt zählen."),
     ("PF Usage (RAM)", "Auslagerung (RAM)"),
     ("Totals", "Insgesamt"),
-    ("Physical Memory (K)", "Realer Speicher (KB)"),
     ("Total", "Gesamt"),
-    ("Swap (K)", "Swap (KB)"),
     ("{} History", "Verlauf: {}"),
     ("PROCESS NAME", "PROZESSNAME"),
     ("STATUS", "STATUS"),
@@ -940,11 +948,9 @@ static GERMAN: &[(&str, &str)] = &[
     ("CPU Usage History", "Verlauf der CPU-Auslastung"),
     ("First {} of {} logical CPU histories", "Erste {} von {} Verläufen logischer CPUs"),
     ("Physical Memory Usage History", "Verlauf der Speicherauslastung"),
-    ("Physical Memory (MB)", "Realer Speicher (MB)"),
     ("In Use", "Belegt"),
     ("System", "System"),
     ("Up Time", "Betriebszeit"),
-    ("Swap (MB)", "Swap (MB)"),
     ("Performance data from Linux /proc. Memory uses available-page accounting; no Windows commit/kernel counters are invented.", "Leistungsdaten aus /proc. Speicher zählt verfügbare Seiten; keine erfundenen Windows-Kernelzähler."),
     ("Reading network rates…", "Netzwerkraten werden gelesen…"),
     ("Network Utilization History", "Verlauf der Netzwerkauslastung"),
@@ -1192,10 +1198,17 @@ mod tests {
             Lang::Fr
         );
         assert_eq!(
-            resolve_with_prefs(Language::Auto, |k| (k == "LANGUAGE").then(|| "de:en".to_owned()), Some("es".to_owned())),
+            resolve_with_prefs(
+                Language::Auto,
+                |k| (k == "LANGUAGE").then(|| "de:en".to_owned()),
+                Some("es".to_owned())
+            ),
             Lang::De
         );
-        assert_eq!(lookup(Lang::Fr, "partly English"), "partiellement en anglais");
+        assert_eq!(
+            lookup(Lang::Fr, "partly English"),
+            "partiellement en anglais"
+        );
         assert_eq!(lookup(Lang::Es, "Language"), "Idioma");
     }
 
